@@ -20,6 +20,7 @@ Device API (ESP32 boards, header X-Device-Key)
 """
 
 import csv
+import hmac
 import io
 import os
 import re
@@ -62,6 +63,20 @@ def _write_log(result, stage, detail, uid, name, face_score):
 
 
 gate.on_result = _write_log
+
+
+@app.before_request
+def csrf_guard():
+    """Browser state changes must be same-origin JSON requests (blocks CSRF from other sites).
+    Device routes are protected separately by X-Device-Key."""
+    if request.method != "POST" or request.path.startswith("/api/device/"):
+        return None
+    if not request.is_json:
+        return fail("JSON request required", 415)
+    origin = request.headers.get("Origin") or request.headers.get("Referer")
+    if origin and origin.split("://", 1)[-1].split("/", 1)[0] != request.host:
+        return fail("Cross-site request blocked", 403)
+    return None
 
 
 @app.context_processor
@@ -201,7 +216,7 @@ def do_enroll_report(job, status, message, found_slot, source):
 def device_api(f):
     @wraps(f)
     def wrapper(*a, **kw):
-        if request.headers.get("X-Device-Key") != config.DEVICE_KEY:
+        if not hmac.compare_digest(request.headers.get("X-Device-Key", ""), config.DEVICE_KEY):
             gate.log_event("?", f"Rejected {request.path}: wrong X-Device-Key "
                                 f"from {request.remote_addr}")
             return fail("Bad device key", 403)
@@ -462,6 +477,8 @@ def api_person_delete(uid):
 def api_sim(action):
     if not config.SIMULATOR_ENABLED:
         return fail("Test panel disabled in config.py", 403)
+    if request.remote_addr not in ("127.0.0.1", "::1"):
+        return fail("Test panel only works on the laptop itself (localhost)", 403)
     d = request.get_json(silent=True) or {}
     if action == "uid":
         good, msg, code = do_uid(d.get("uid"), "test")
@@ -554,14 +571,21 @@ def logs_page():
                            result=result, q=q)
 
 
+def _csv_safe(value):
+    """Stop spreadsheet formula injection (cells starting with = + - @ are prefixed with ')."""
+    text = str(value if value is not None else "")
+    return "'" + text if text[:1] in ("=", "+", "-", "@", chr(9), chr(13)) else text
+
+
 @app.get("/logs.csv")
 def logs_csv():
     buf = io.StringIO()
     w = csv.writer(buf)
     w.writerow(["Time", "UID", "Name", "Result", "Stage", "Detail", "Face score"])
     for l in AccessLog.query.order_by(AccessLog.id.desc()):
-        w.writerow([l.created_at.strftime("%Y-%m-%d %H:%M:%S"), l.uid, l.name, l.result,
-                    l.stage, l.detail, l.face_score if l.face_score is not None else ""])
+        w.writerow([_csv_safe(v) for v in (
+            l.created_at.strftime("%Y-%m-%d %H:%M:%S"), l.uid, l.name, l.result,
+            l.stage, l.detail, l.face_score if l.face_score is not None else "")])
     return Response(buf.getvalue(), mimetype="text/csv",
                     headers={"Content-Disposition": "attachment; filename=access_logs.csv"})
 

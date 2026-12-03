@@ -17,7 +17,9 @@ HOST = "0.0.0.0"          # listen on all interfaces so the ESP32 boards can rea
 PORT = 5000               # [FIRMWARE] SERVER_URL uses this port
 
 # ---- Hardware link ----
-DEVICE_KEY = "BSS-DEVICE-2026"   # [FIRMWARE] sent by both ESP32 boards as X-Device-Key
+# [FIRMWARE] sent by both ESP32 boards as X-Device-Key. The repo is public, so set your own
+# value (env var BSS_DEVICE_KEY or edit here) and put the same value in both .ino files.
+DEVICE_KEY = os.environ.get("BSS_DEVICE_KEY", "BSS-DEVICE-2026")
 MAIN_OFFLINE_AFTER = 6           # seconds without a poll -> ESP32 main shown offline
 CAM_OFFLINE_AFTER = 30           # seconds without a heartbeat -> ESP32-CAM shown offline
 
