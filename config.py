@@ -1,0 +1,55 @@
+"""config.py - All tunable settings in one place.
+
+Edit values here instead of hunting through the code. Values that must match
+the ESP32 firmware are marked  [FIRMWARE].
+"""
+
+import os
+import secrets
+
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+INSTANCE_DIR = os.path.join(BASE_DIR, "instance")          # local data (git-ignored)
+FACES_DIR = os.path.join(INSTANCE_DIR, "faces")            # face samples per UID
+DB_PATH = os.path.join(INSTANCE_DIR, "border.db")          # SQLite database
+
+# ---- Server ----
+HOST = "0.0.0.0"          # listen on all interfaces so the ESP32 boards can reach it
+PORT = 5000               # [FIRMWARE] SERVER_URL uses this port
+
+# ---- Hardware link ----
+DEVICE_KEY = "BSS-DEVICE-2026"   # [FIRMWARE] sent by both ESP32 boards as X-Device-Key
+MAIN_OFFLINE_AFTER = 6           # seconds without a poll -> ESP32 main shown offline
+CAM_OFFLINE_AFTER = 30           # seconds without a heartbeat -> ESP32-CAM shown offline
+
+# ---- Test panel ----
+# Shows "Test without hardware" buttons on the checkpoint page. Turn off for the final demo
+# if you want only real hardware to drive the flow.
+SIMULATOR_ENABLED = True
+
+# ---- Identity ----
+UID_LENGTH = 6            # digits typed on the keypad (last digit is a Luhn check digit)
+MAX_FINGER_SLOT = 127     # R307S / AS608 template slots used: 1..127
+
+# ---- Verification rules ----
+STEP_TIMEOUT = 60         # seconds allowed per step before the attempt is denied
+RESULT_HOLD = 6           # seconds GRANTED / DENIED stays on screen before reset
+ENROLL_TIMEOUT = 90       # seconds for a fingerprint enrollment job
+MAX_FINGER_TRIES = 3      # wrong fingerprints allowed before DENIED
+MAX_FACE_TRIES = 3        # failed face checks allowed before DENIED
+
+# ---- Face recognition (MediaPipe + LBPH) ----
+FACE_SAMPLES = 5          # frames captured at enrollment
+FACE_MIN_SAMPLES = 3      # at least this many must contain one clear face
+FACE_THRESHOLD = 70.0     # LBPH distance: lower = more similar. Raise if real users fail,
+                          # lower if strangers pass. Score is shown on screen after each check.
+
+
+def load_secret():
+    """Per-installation secret used to sign QR codes. Created once, kept in instance/."""
+    os.makedirs(INSTANCE_DIR, exist_ok=True)
+    path = os.path.join(INSTANCE_DIR, "secret.key")
+    if not os.path.exists(path):
+        with open(path, "w") as f:
+            f.write(secrets.token_hex(32))
+    with open(path) as f:
+        return f.read().strip()

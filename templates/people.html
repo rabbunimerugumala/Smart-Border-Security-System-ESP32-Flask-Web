@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block title %}Enrolled People{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <div class="breadcrumb">Home / Enrolled People</div>
+    <h1>Enrolled People</h1>
+    <div class="muted">{{ people|length }} record{{ '' if people|length == 1 else 's' }}</div>
+  </div>
+  <a class="btn green" href="{{ url_for('enroll_page') }}">+ New Enrollment</a>
+</div>
+
+<div class="card">
+  <form class="inline-form" method="get" style="margin-bottom:14px">
+    <input name="q" value="{{ q }}" placeholder="Search name, UID or ID number">
+    <select name="status" style="flex:0 1 170px">
+      <option value="">All statuses</option>
+      {% for s in ['ACTIVE','PENDING','BLOCKED'] %}<option {{ 'selected' if status == s }}>{{ s }}</option>{% endfor %}
+    </select>
+    <button class="btn" type="submit">Search</button>
+  </form>
+
+  <table class="rt">
+    <thead><tr><th>Photo</th><th>UID</th><th>Name</th><th>Category</th><th>Face</th><th>Finger</th><th>Status</th><th></th></tr></thead>
+    <tbody>
+    {% for p in people %}
+      <tr>
+        <td data-label="Photo">{% if p.face_enrolled %}<img class="thumb" src="{{ url_for('photo', uid=p.uid) }}" alt="">{% else %}<span class="thumb"></span>{% endif %}</td>
+        <td data-label="UID" class="mono">{{ p.uid }}</td>
+        <td data-label="Name"><b>{{ p.full_name }}</b></td>
+        <td data-label="Category">{{ p.category or '-' }}</td>
+        <td data-label="Face"><span class="badge {{ 'ok' if p.face_enrolled else 'warn' }}">{{ 'Enrolled' if p.face_enrolled else 'Missing' }}</span></td>
+        <td data-label="Finger"><span class="badge {{ 'ok' if p.finger_enrolled else 'warn' }}">{{ ('Slot ' ~ p.finger_slot) if p.finger_enrolled else 'Missing' }}</span></td>
+        <td data-label="Status"><span class="badge {{ p.status }}">{{ p.status }}</span></td>
+        <td data-label=""><a class="btn ghost sm" href="{{ url_for('person_page', uid=p.uid) }}">Open</a></td>
+      </tr>
+    {% else %}
+      <tr><td colspan="8" class="empty">No people found. <a href="{{ url_for('enroll_page') }}">Enroll the first person</a>.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

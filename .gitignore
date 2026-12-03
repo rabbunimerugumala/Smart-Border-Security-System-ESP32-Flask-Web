@@ -1,0 +1,19 @@
+# Python
+venv/
+.venv/
+__pycache__/
+*.pyc
+
+# Local data: database, face samples, QR signing secret (never commit)
+instance/
+
+# Arduino build output
+firmware/**/build/
+
+# Editor / OS / tools
+.vscode/
+.idea/
+.playwright-mcp/
+Thumbs.db
+.DS_Store
+*.log

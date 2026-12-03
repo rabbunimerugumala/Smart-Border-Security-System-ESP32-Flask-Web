@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% block title %}Home{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Control Room</h1>
+    <div class="muted">Today, {{ now.strftime('%A, %d %B %Y') }}</div>
+  </div>
+  <div class="devs" id="devs"><span class="muted">Checking hardware...</span></div>
+</div>
+
+<div class="kpis">
+  <div class="kpi"><div class="n">{{ stats.total }}</div><div class="l">Total enrolled</div></div>
+  <div class="kpi g"><div class="n">{{ stats.active }}</div><div class="l">Active passes</div></div>
+  <div class="kpi a"><div class="n">{{ stats.pending }}</div><div class="l">Pending enrollment</div></div>
+  <div class="kpi g"><div class="n">{{ stats.granted }}</div><div class="l">Granted today</div></div>
+  <div class="kpi r"><div class="n">{{ stats.denied }}</div><div class="l">Denied today</div></div>
+</div>
+
+<div class="grid-2" style="margin-bottom:16px">
+  <a class="tile" href="{{ url_for('checkpoint_page') }}">
+    <div class="ic"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg></div>
+    <div><b>Border Checkpoint</b><span>Verify a person crossing: UID on keypad &rarr; fingerprint &rarr; face &rarr; QR pass.</span></div>
+  </a>
+  <a class="tile green" href="{{ url_for('enroll_page') }}">
+    <div class="ic"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="8" r="4"/><path d="M2 21c0-4 3-6 7-6s7 2 7 6"/><path d="M19 8v6M16 11h6"/></svg></div>
+    <div><b>New Enrollment</b><span>Register a person: details, face photo, fingerprint. UID and QR pass are generated automatically.</span></div>
+  </a>
+</div>
+
+<div class="card">
+  <div class="card-h"><h2>Recent checkpoint activity</h2><a class="btn ghost sm" href="{{ url_for('logs_page') }}">View all</a></div>
+  <table class="rt">
+    <thead><tr><th>Time</th><th>UID</th><th>Name</th><th>Result</th><th>Stage</th></tr></thead>
+    <tbody>
+    {% for l in logs %}
+      <tr>
+        <td data-label="Time">{{ l.created_at.strftime('%d %b, %H:%M:%S') }}</td>
+        <td data-label="UID" class="mono">{{ l.uid or '-' }}</td>
+        <td data-label="Name">{{ l.name }}</td>
+        <td data-label="Result"><span class="badge {{ l.result }}">{{ l.result }}</span></td>
+        <td data-label="Stage">{{ l.stage }}{% if l.result == 'DENIED' %} &middot; <span class="muted">{{ l.detail }}</span>{% endif %}</td>
+      </tr>
+    {% else %}
+      <tr><td colspan="5" class="empty">No checkpoint activity yet.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+async function refresh() { const d = await api("/api/gate"); renderDevices($("#devs"), d.devices); }
+refresh(); setInterval(refresh, 3000);
+</script>
+{% endblock %}

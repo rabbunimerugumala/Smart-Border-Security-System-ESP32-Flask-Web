@@ -1,0 +1,109 @@
+{% extends "base.html" %}
+{% block title %}{{ p.full_name }}{% endblock %}
+{% block content %}
+<div class="page-head no-print">
+  <div>
+    <div class="breadcrumb">Home / Enrolled People / {{ p.uid }}</div>
+    <h1>{{ p.full_name }}</h1>
+  </div>
+  <div class="btn-row">
+    <button class="btn" onclick="window.print()">Print pass</button>
+    <a class="btn ghost" href="{{ url_for('qr_image', uid=p.uid, download=1) }}">Download QR</a>
+  </div>
+</div>
+
+{% if not p.biometrics_complete %}
+<div class="notice warn no-print">Enrollment incomplete &mdash;
+  {% if not p.face_enrolled %}face photo{% endif %}{% if not p.face_enrolled and not p.finger_enrolled %} and {% endif %}{% if not p.finger_enrolled %}fingerprint{% endif %}
+  missing. <a href="{{ url_for('enroll_page', uid=p.uid, step='face' if not p.face_enrolled else 'finger') }}">Complete enrollment</a></div>
+{% endif %}
+
+<div class="pass">
+  <div class="pass-top">
+    <svg width="28" height="28" viewBox="0 0 48 48"><path d="M24 3 6 9v13c0 11 7.6 19.6 18 23 10.4-3.4 18-12 18-23V9L24 3z" fill="#fff"/><circle cx="24" cy="22" r="6" fill="none" stroke="#0b2e59" stroke-width="2"/></svg>
+    <div><b>BORDER CROSSING PASS</b><small>Smart Border Security System &middot; Integrated Check Post</small></div>
+  </div>
+  <div class="pass-body">
+    {% if p.face_enrolled %}
+      <img class="pass-photo" src="{{ url_for('photo', uid=p.uid) }}" alt="Photo">
+    {% else %}
+      <div class="pass-photo ph">No photo</div>
+    {% endif %}
+    <div>
+      <div class="pass-name">{{ p.full_name }}</div>
+      <div class="pass-uid">{{ p.uid }}</div>
+      <dl class="dl">
+        <dt>Gender</dt><dd>{{ p.gender or '-' }}</dd>
+        <dt>Date of birth</dt><dd>{{ p.dob or '-' }}</dd>
+        <dt>Nationality</dt><dd>{{ p.nationality or '-' }}</dd>
+        <dt>Category</dt><dd>{{ p.category or '-' }}</dd>
+        <dt>{{ p.id_type or 'ID' }}</dt><dd>{{ p.masked_id }}</dd>
+        <dt>Status</dt><dd><span class="badge {{ p.status }}">{{ p.status }}</span></dd>
+      </dl>
+    </div>
+    <div class="pass-qr">
+      <img src="{{ url_for('qr_image', uid=p.uid) }}" alt="QR code">
+      <small>Show to ESP32-CAM at step 4</small>
+    </div>
+  </div>
+  <div class="pass-foot">
+    <span>Issued {{ p.created_at.strftime('%d %b %Y') }} &middot; QR v{{ p.qr_version }}</span>
+    <span>Valid only with matching fingerprint and face</span>
+  </div>
+</div>
+
+<div class="grid-2 no-print" style="margin-top:16px">
+  <div class="card">
+    <div class="card-h"><h2>Biometrics &amp; record</h2></div>
+    <dl class="dl">
+      <dt>Face</dt><dd>{% if p.face_enrolled %}<span class="badge ok">{{ p.face_samples }} samples</span>{% else %}<span class="badge warn">Missing</span>{% endif %}</dd>
+      <dt>Fingerprint</dt><dd>{% if p.finger_enrolled %}<span class="badge ok">Sensor slot {{ p.finger_slot }}</span>{% else %}<span class="badge warn">Missing</span>{% endif %}</dd>
+      <dt>Mobile</dt><dd>{{ p.phone or '-' }}</dd>
+      <dt>Address</dt><dd>{{ p.address or '-' }}</dd>
+      <dt>Last crossed</dt><dd>{{ p.last_verified_at.strftime('%d %b %Y, %H:%M') if p.last_verified_at else 'Never' }}</dd>
+    </dl>
+    <div class="btn-row" style="margin-top:14px">
+      <a class="btn ghost sm" href="{{ url_for('enroll_page', uid=p.uid, step='details') }}">Edit details</a>
+      <a class="btn ghost sm" href="{{ url_for('enroll_page', uid=p.uid, step='face') }}">Re-capture face</a>
+      <a class="btn ghost sm" href="{{ url_for('enroll_page', uid=p.uid, step='finger') }}">Re-enroll fingerprint</a>
+    </div>
+    <div class="btn-row" style="margin-top:8px">
+      {% if p.status == 'BLOCKED' %}
+        <button class="btn green sm" onclick="act('status', {status:'ACTIVE'})">Unblock</button>
+      {% else %}
+        <button class="btn red sm" onclick="act('status', {status:'BLOCKED'}, 'Block this person? They will be denied at the checkpoint.')">Block</button>
+      {% endif %}
+      <button class="btn ghost sm" onclick="act('reissue_qr', {}, 'Issue a new QR? The old printed pass will stop working.')">Re-issue QR</button>
+      <button class="btn ghost sm" style="color:var(--red)" onclick="act('delete', {}, 'Delete this record permanently? Logs are kept.', '/people')">Delete</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-h"><h2>Crossing history</h2></div>
+    <table class="rt">
+      <thead><tr><th>Time</th><th>Result</th><th>Stage / detail</th></tr></thead>
+      <tbody>
+      {% for l in logs %}
+        <tr>
+          <td data-label="Time">{{ l.created_at.strftime('%d %b, %H:%M') }}</td>
+          <td data-label="Result"><span class="badge {{ l.result }}">{{ l.result }}</span></td>
+          <td data-label="Detail">{{ l.stage }}{% if l.result == 'DENIED' %} &middot; {{ l.detail }}{% endif %}</td>
+        </tr>
+      {% else %}
+        <tr><td colspan="3" class="empty">No crossings yet.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+async function act(action, body, question, redirect) {
+  if (question && !confirm(question)) return;
+  const r = await api("/api/person/{{ p.uid }}/" + action, body);
+  toast(r.msg, r.ok ? "success" : "error");
+  if (r.ok) setTimeout(() => location.href = redirect || location.href, 700);
+}
+</script>
+{% endblock %}

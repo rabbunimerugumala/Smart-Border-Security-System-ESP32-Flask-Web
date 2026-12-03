@@ -1,0 +1,193 @@
+{% extends "base.html" %}
+{% block title %}Border Checkpoint{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <div class="breadcrumb">Home / Border Checkpoint</div>
+    <h1>Border Checkpoint &mdash; Identity Verification</h1>
+  </div>
+  <div class="btn-row">
+    <button class="btn ghost sm" onclick="resetGate()">Reset checkpoint</button>
+  </div>
+</div>
+
+<div class="devs" id="devs" style="margin-bottom:12px"></div>
+
+<div class="banner IDLE" id="banner">
+  <div>
+    <div class="big" id="bBig">Connecting...</div>
+    <div class="sub" id="bSub"></div>
+  </div>
+  <div class="timer" id="bTimer"></div>
+</div>
+
+<div class="steps" id="steps" style="margin-bottom:16px">
+  <div class="step"><div class="no">1</div><div><b>UID</b><small>Keypad (ESP32)</small></div></div>
+  <div class="step"><div class="no">2</div><div><b>Fingerprint</b><small>R307S sensor</small></div></div>
+  <div class="step"><div class="no">3</div><div><b>Face</b><small>Laptop camera</small></div></div>
+  <div class="step"><div class="no">4</div><div><b>QR Pass</b><small>ESP32-CAM</small></div></div>
+</div>
+
+<div class="grid-2">
+  <div class="card">
+    <div class="card-h"><h2>Person details</h2><span id="pStatus"></span></div>
+    <div id="person">
+      <p class="muted">No person loaded. Details appear here as soon as a valid UID is entered on the keypad.</p>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-h"><h2>Face verification</h2><span class="muted" id="faceScore"></span></div>
+    <div class="cam">
+      <video id="video" playsinline muted></video>
+      <div class="guide"></div>
+      <div class="count" id="count"></div>
+      <div class="off" id="camOff">Camera is off.<br>Click "Start camera".</div>
+      <div class="cam-msg" id="camMsg">Face check starts automatically at step 3.</div>
+    </div>
+    <div class="btn-row" style="margin-top:10px">
+      <button class="btn ghost" onclick="startCam()">Start camera</button>
+      <button class="btn green" id="faceBtn" onclick="verifyFace()" disabled>Verify face now</button>
+    </div>
+  </div>
+</div>
+
+{% if sim_enabled %}
+<details class="test card">
+  <summary>Test without hardware (simulator)</summary>
+  <p class="muted">These buttons do exactly what the ESP32 boards do. Use them to test or demo the software alone.
+    Disable in <span class="mono">config.py</span> (<span class="mono">SIMULATOR_ENABLED</span>).</p>
+  <div class="grid-3">
+    <div>
+      <h3>1. Keypad UID</h3>
+      <div class="inline-form">
+        <input id="simUid" inputmode="numeric" maxlength="{{ uid_len }}" placeholder="{{ uid_len }}-digit UID">
+        <button class="btn sm" onclick="sim('uid', {uid: $('#simUid').value})">Send UID</button>
+      </div>
+    </div>
+    <div>
+      <h3>2. Fingerprint</h3>
+      <div class="btn-row">
+        <button class="btn sm green" onclick="sim('finger', {match: true})">Correct finger</button>
+        <button class="btn sm red" onclick="sim('finger', {match: false})">Wrong finger</button>
+      </div>
+    </div>
+    <div>
+      <h3>4. QR scan</h3>
+      <div class="btn-row">
+        <button class="btn sm green" onclick="sim('qr', {valid: true})">Show correct QR</button>
+        <button class="btn sm red" onclick="sim('qr', {valid: false})">Show fake QR</button>
+      </div>
+    </div>
+  </div>
+</details>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+const video = $("#video");
+const STEP_INDEX = { IDLE: 0, WAITING_FINGER: 1, WAITING_FACE: 2, WAITING_QR: 3, GRANTED: 4, DENIED: -1, ENROLL: -2 };
+const STAGE_INDEX = { UID: 0, Fingerprint: 1, Face: 2, QR: 3 };
+let lastStep = null, faceBusy = false;
+
+async function startCam() {
+  if (await Cam.start(video)) $("#camOff").classList.add("hidden");
+}
+
+function banner(d) {
+  const b = $("#banner"), p = d.person;
+  const map = {
+    IDLE: ["IDLE", "Waiting for UID", "Ask the person to type their UID on the keypad and press #"],
+    WAITING_FINGER: ["WAITING", "Step 2 · Fingerprint", d.message + ` (${d.finger_tries_left} tries left)`],
+    WAITING_FACE: ["WAITING", "Step 3 · Face verification", d.message],
+    WAITING_QR: ["WAITING", "Step 4 · QR pass", d.message],
+    GRANTED: ["GRANTED", "ACCESS GRANTED", (p ? p.full_name + " · UID " + p.uid : "") + " · Gate opening"],
+    DENIED: ["DENIED", "ACCESS DENIED", (d.reason || "") + (d.fail_stage ? " (at " + d.fail_stage + " step)" : "")],
+    ENROLL: ["ENROLL", "Fingerprint enrollment in progress", d.enroll ? d.enroll.message : ""],
+  };
+  const [cls, big, sub] = map[d.step] || ["IDLE", d.step, d.message];
+  b.className = "banner " + cls;
+  $("#bBig").textContent = big;
+  $("#bSub").textContent = sub;
+  $("#bTimer").textContent = d.seconds_left != null ? d.seconds_left + " s" : "";
+}
+
+function steps(d) {
+  let idx = STEP_INDEX[d.step];
+  const failAt = d.step === "DENIED" ? (STAGE_INDEX[d.fail_stage] ?? 0) : -1;
+  document.querySelectorAll("#steps .step").forEach((el, i) => {
+    el.className = "step";
+    if (d.step === "DENIED") { if (i < failAt) el.classList.add("done"); else if (i === failAt) el.classList.add("fail"); }
+    else if (idx >= 0) { if (i < idx) el.classList.add("done"); else if (i === idx) el.classList.add("active"); }
+  });
+}
+
+function person(d) {
+  const p = d.person;
+  if (!p) {
+    $("#pStatus").innerHTML = "";
+    $("#person").innerHTML = '<p class="muted">No person loaded. Details appear here as soon as a valid UID is entered on the keypad.</p>';
+    return;
+  }
+  $("#pStatus").innerHTML = `<span class="badge ${esc(p.status)}">${esc(p.status)}</span>`;
+  const row = (k, v) => `<dt>${k}</dt><dd>${esc(v)}</dd>`;
+  $("#person").innerHTML = `<dl class="dl">
+    ${row("UID", p.uid)}${row("Full name", p.full_name)}${row("Gender", p.gender)}
+    ${row("Date of birth", p.dob)}${row("Nationality", p.nationality)}${row("Category", p.category)}
+    ${row("ID document", p.id_type + " · " + p.id_masked)}${row("Enrolled on", p.enrolled_on)}</dl>`;
+}
+
+async function verifyFace() {
+  if (faceBusy) return;
+  faceBusy = true; $("#faceBtn").disabled = true;
+  try {
+    await startCam();
+    if (!video.srcObject) return;
+    $("#camMsg").textContent = "Look straight at the camera...";
+    await Cam.countdown($("#count"), 3);
+    $("#camMsg").textContent = "Capturing...";
+    const images = await Cam.burst(video, 3, 250);
+    $("#camMsg").textContent = "Matching face...";
+    const r = await api("/api/gate/face", { images });
+    $("#camMsg").textContent = r.msg || "";
+    if (r.score != null) $("#faceScore").textContent = "Match score: " + r.score + " (lower is better)";
+    toast(r.msg, r.ok ? "success" : "error");
+  } finally {
+    faceBusy = false;
+    poll();
+  }
+}
+
+async function poll() {
+  const d = await api("/api/gate");
+  if (!d.step) { $("#bBig").textContent = "Server not reachable"; return; }
+  banner(d); steps(d); person(d); renderDevices($("#devs"), d.devices);
+  $("#faceBtn").disabled = d.step !== "WAITING_FACE" || faceBusy;
+  if (d.step === "WAITING_FACE" && lastStep !== "WAITING_FACE" && !faceBusy) {
+    $("#faceScore").textContent = "";
+    verifyFace();                       // first attempt starts automatically
+  }
+  if (d.step !== "WAITING_FACE" && !faceBusy) {
+    $("#camMsg").textContent = d.step === "IDLE" ? "Face check starts automatically at step 3." : "";
+  }
+  lastStep = d.step;
+}
+
+async function sim(action, body) {
+  const r = await api("/api/sim/" + action, body);
+  toast(r.msg || "Done", r.ok ? "success" : "error");
+  poll();
+}
+
+async function resetGate() {
+  await api("/api/gate/reset", {});
+  toast("Checkpoint reset");
+  poll();
+}
+
+startCam();
+poll();
+setInterval(poll, 800);
+</script>
+{% endblock %}

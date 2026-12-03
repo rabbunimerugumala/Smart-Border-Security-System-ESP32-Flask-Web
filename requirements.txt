@@ -1,0 +1,6 @@
+# Python 3.10 - 3.12 (mediapipe 0.10.14 has no wheels for 3.13+)
+Flask==3.0.3
+Flask-SQLAlchemy==3.1.1
+qrcode[pil]==7.4.2
+mediapipe==0.10.14          # face mesh (also installs opencv-contrib-python + numpy)
+opencv-contrib-python       # provides cv2.face (LBPH). Do NOT also install opencv-python.

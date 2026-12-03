@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+{% block title %}Hardware{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <div class="breadcrumb">Home / Hardware</div>
+    <h1>Hardware Status &amp; Debug</h1>
+    <div class="muted">Live view of both ESP32 boards. Use this page first when something does not respond.</div>
+  </div>
+</div>
+
+<div class="grid-3" style="margin-bottom:16px">
+  <div class="card">
+    <div class="card-h"><h2>Firmware settings</h2></div>
+    <dl class="dl" style="grid-template-columns:110px 1fr">
+      <dt>SERVER_URL</dt><dd class="mono">http://{{ server_ip }}:{{ port }}</dd>
+      <dt>DEVICE_KEY</dt><dd class="mono">{{ device_key }}</dd>
+    </dl>
+    <p class="muted" style="margin-bottom:0">Copy both into the two <span class="mono">.ino</span> files. Laptop and ESP32s must be on the same Wi-Fi (2.4 GHz).</p>
+  </div>
+  <div class="card">
+    <div class="card-h"><h2>ESP32 controller</h2><span id="mainBadge"></span></div>
+    <dl class="dl" style="grid-template-columns:110px 1fr" id="mainInfo"></dl>
+  </div>
+  <div class="card">
+    <div class="card-h"><h2>ESP32-CAM</h2><span id="camBadge"></span></div>
+    <dl class="dl" style="grid-template-columns:110px 1fr" id="camInfo"></dl>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-h"><h2>Live device events</h2><span class="muted">auto-refresh 1 s</span></div>
+  <div class="events" id="events"><div class="t">Waiting for events...</div></div>
+</div>
+
+<div class="card">
+  <div class="card-h"><h2>Wiring summary &mdash; ESP32 DevKit V1 (30-pin)</h2></div>
+  <table class="rt">
+    <thead><tr><th>Component</th><th>Component pin</th><th>ESP32 pin</th><th>Power</th></tr></thead>
+    <tbody>
+      <tr><td data-label="Component">R307S fingerprint</td><td data-label="Pin">TX / RX</td><td data-label="ESP32">GPIO16 (RX2) / GPIO17 (TX2)</td><td data-label="Power">5V, GND</td></tr>
+      <tr><td data-label="Component">16x2 LCD (I2C)</td><td data-label="Pin">SDA / SCL</td><td data-label="ESP32">GPIO21 / GPIO22</td><td data-label="Power">5V, GND</td></tr>
+      <tr><td data-label="Component">4x4 keypad rows</td><td data-label="Pin">R1 R2 R3 R4</td><td data-label="ESP32">GPIO36 (VP), 39 (VN), 34, 35 + 10k pull-up each to 3V3</td><td data-label="Power">-</td></tr>
+      <tr><td data-label="Component">4x4 keypad columns</td><td data-label="Pin">C1 C2 C3 C4</td><td data-label="ESP32">GPIO32, 33, 25, 26</td><td data-label="Power">-</td></tr>
+      <tr><td data-label="Component">LED 1 UID (blue)</td><td data-label="Pin">Anode via 220&Omega;</td><td data-label="ESP32">GPIO23</td><td data-label="Power">Cathode GND</td></tr>
+      <tr><td data-label="Component">LED 2 Finger (blue)</td><td data-label="Pin">Anode via 220&Omega;</td><td data-label="ESP32">GPIO19</td><td data-label="Power">Cathode GND</td></tr>
+      <tr><td data-label="Component">LED 3 Face (blue)</td><td data-label="Pin">Anode via 220&Omega;</td><td data-label="ESP32">GPIO18</td><td data-label="Power">Cathode GND</td></tr>
+      <tr><td data-label="Component">LED 4 QR (blue)</td><td data-label="Pin">Anode via 220&Omega;</td><td data-label="ESP32">GPIO4</td><td data-label="Power">Cathode GND</td></tr>
+      <tr><td data-label="Component">LED Granted (green)</td><td data-label="Pin">Anode via 220&Omega;</td><td data-label="ESP32">GPIO2</td><td data-label="Power">Cathode GND</td></tr>
+      <tr><td data-label="Component">LED Denied (red)</td><td data-label="Pin">Anode via 220&Omega;</td><td data-label="ESP32">GPIO14</td><td data-label="Power">Cathode GND</td></tr>
+      <tr><td data-label="Component">Buzzer (active)</td><td data-label="Pin">I/O (via NPN)</td><td data-label="ESP32">GPIO27</td><td data-label="Power">5V, GND</td></tr>
+      <tr><td data-label="Component">Servo SG90 (gate)</td><td data-label="Pin">Signal (orange)</td><td data-label="ESP32">GPIO13</td><td data-label="Power">5V external, GND common</td></tr>
+    </tbody>
+  </table>
+  <p class="muted" style="margin-bottom:0">Full wiring, power budget and troubleshooting: see <span class="mono">README.md</span>.</p>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+function info(el, badge, d, extra) {
+  $(badge).innerHTML = `<span class="badge ${d.online ? "ok" : "bad"}">${d.online ? "ONLINE" : "OFFLINE"}</span>`;
+  const rows = [["IP address", d.ip || "-"], ["Wi-Fi RSSI", d.rssi != null ? d.rssi + " dBm" : "-"],
+                ["Last seen", d.seen != null ? d.seen + " s ago" : "never"], ...extra];
+  $(el).innerHTML = rows.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join("");
+}
+async function refresh() {
+  const d = await api("/api/gate");
+  if (d.devices) {
+    info("#mainInfo", "#mainBadge", d.devices.main,
+      [["Fingerprint", d.devices.main.fp_ok == null ? "-" : (d.devices.main.fp_ok ? "Detected" : "NOT FOUND")], ["Gate step", d.step]]);
+    info("#camInfo", "#camBadge", d.devices.cam, []);
+  }
+  const ev = await fetch("/api/hardware/events").then(r => r.json()).catch(() => []);
+  if (ev.length) $("#events").innerHTML = ev.map(e =>
+    `<div><span class="t">${esc(e.t)}</span> <span class="d">[${esc(e.dev)}]</span> ${esc(e.text)}</div>`).join("");
+}
+refresh(); setInterval(refresh, 1000);
+</script>
+{% endblock %}

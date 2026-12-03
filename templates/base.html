@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0b2e59">
+  <title>{% block title %}Home{% endblock %} | Smart Border Security System</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Cpath d='M24 3 6 9v13c0 11 7.6 19.6 18 23 10.4-3.4 18-12 18-23V9z' fill='%230b2e59'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+  <div class="gov-strip">
+    <div class="wrap">
+      <span>Integrated Check Post &middot; Biometric Border Control</span>
+      <span class="right">Local secure server &middot; {{ now.strftime('%d %b %Y') }}</span>
+    </div>
+  </div>
+
+  <header class="site-head">
+    <div class="wrap">
+      <svg class="emblem" viewBox="0 0 48 48" aria-hidden="true">
+        <path d="M24 3 6 9v13c0 11 7.6 19.6 18 23 10.4-3.4 18-12 18-23V9L24 3z" fill="#0b2e59"/>
+        <path d="M24 7.5 10 12.3V22c0 8.6 5.8 15.5 14 18.6 8.2-3.1 14-10 14-18.6v-9.7L24 7.5z" fill="#fff"/>
+        <circle cx="24" cy="23" r="7.5" fill="none" stroke="#0b2e59" stroke-width="1.6"/>
+        <circle cx="24" cy="23" r="1.6" fill="#0b2e59"/>
+        <path d="M24 15.5v15M16.5 23h15M18.7 17.7l10.6 10.6M29.3 17.7 18.7 28.3" stroke="#0b2e59" stroke-width=".8"/>
+        <rect x="10" y="38" width="28" height="2.4" rx="1" fill="#ff9933"/>
+        <rect x="10" y="41" width="28" height="2.4" rx="1" fill="#138808"/>
+      </svg>
+      <div>
+        <div class="site-title">Smart Border Security System</div>
+        <div class="site-sub">Biometric Identity Verification Portal &middot; UID &middot; Fingerprint &middot; Face &middot; QR</div>
+      </div>
+    </div>
+  </header>
+  <div class="tricolor"></div>
+
+  {% set ep = request.endpoint %}
+  <nav class="nav">
+    <div class="wrap">
+      <input type="checkbox" id="navToggle" class="nav-toggle">
+      <label for="navToggle" class="nav-burger">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
+        Menu
+      </label>
+      <div class="nav-links">
+        <a href="{{ url_for('home') }}" class="{{ 'active' if ep == 'home' }}">Home</a>
+        <a href="{{ url_for('checkpoint_page') }}" class="{{ 'active' if ep == 'checkpoint_page' }}">Border Checkpoint</a>
+        <a href="{{ url_for('enroll_page') }}" class="{{ 'active' if ep == 'enroll_page' }}">New Enrollment</a>
+        <a href="{{ url_for('people_page') }}" class="{{ 'active' if ep in ('people_page', 'person_page') }}">Enrolled People</a>
+        <a href="{{ url_for('logs_page') }}" class="{{ 'active' if ep == 'logs_page' }}">Audit Logs</a>
+        <a href="{{ url_for('hardware_page') }}" class="{{ 'active' if ep == 'hardware_page' }}">Hardware</a>
+      </div>
+    </div>
+  </nav>
+
+  <main class="container">
+    {% block content %}{% endblock %}
+  </main>
+
+  <footer class="site-foot">
+    <div class="wrap">
+      <span>Smart Border Security System &middot; B.Tech ECE Final Year Project</span>
+      <span>All data stored locally on this computer</span>
+    </div>
+  </footer>
+
+  <script src="{{ url_for('static', filename='js/main.js') }}"></script>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

@@ -1,0 +1,265 @@
+{% extends "base.html" %}
+{% block title %}New Enrollment{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <div class="breadcrumb">Home / Enrollment</div>
+    <h1>{{ 'Update Enrollment' if person else 'New Person Enrollment' }}</h1>
+    <div class="muted">UID and QR pass are generated automatically. Face is captured on this laptop, fingerprint on the R307S sensor.</div>
+  </div>
+</div>
+
+<div class="wiz" id="wiz">
+  <div data-step="details">1. Personal details<span>Form</span></div>
+  <div data-step="face">2. Face capture<span>Laptop camera</span></div>
+  <div data-step="finger">3. Fingerprint<span>R307S on ESP32</span></div>
+  <div data-step="done">4. UID &amp; QR pass<span>Generated</span></div>
+</div>
+
+<!-- STEP 1 : details -->
+<section class="card panel" id="p-details">
+  <div class="card-h"><h2>Step 1 &middot; Personal details</h2>
+    {% if person %}<span class="badge info mono">UID {{ person.uid }}</span>{% endif %}</div>
+  <form id="detailsForm" class="form-grid" autocomplete="off">
+    <div class="field span-2"><label>Full name (as on ID) <span class="req">*</span></label>
+      <input name="full_name" required minlength="3" value="{{ person.full_name if person }}"></div>
+    <div class="field"><label>Gender</label>
+      <select name="gender">{% for g in ['Male','Female','Other'] %}<option {{ 'selected' if person and person.gender == g }}>{{ g }}</option>{% endfor %}</select></div>
+    <div class="field"><label>Date of birth</label>
+      <input name="dob" type="date" value="{{ person.dob if person }}"></div>
+    <div class="field"><label>Nationality</label>
+      <select name="nationality">{% for n in ['Indian','Nepalese','Bhutanese','Bangladeshi','Other'] %}<option {{ 'selected' if person and person.nationality == n }}>{{ n }}</option>{% endfor %}</select></div>
+    <div class="field"><label>Category</label>
+      <select name="category">{% for c in ['Resident','Trader','Transport / Driver','Government Officer','Visitor'] %}<option {{ 'selected' if person and person.category == c }}>{{ c }}</option>{% endfor %}</select></div>
+    <div class="field"><label>ID document</label>
+      <select name="id_type">{% for t in ['Aadhaar','Passport','Voter ID','Driving Licence','Border Pass'] %}<option {{ 'selected' if person and person.id_type == t }}>{{ t }}</option>{% endfor %}</select></div>
+    <div class="field"><label>ID number <span class="req">*</span></label>
+      <input name="id_number" required value="{{ person.id_number if person }}"></div>
+    <div class="field"><label>Mobile number</label>
+      <input name="phone" inputmode="numeric" maxlength="10" pattern="\d{10}" placeholder="10 digits" value="{{ person.phone if person and person.phone }}"></div>
+    <div class="field span-3"><label>Address</label>
+      <input name="address" value="{{ person.address if person and person.address }}"></div>
+    <div class="span-3 btn-row"><button class="btn" type="submit">Save &amp; continue</button></div>
+  </form>
+</section>
+
+<!-- STEP 2 : face -->
+<section class="card panel hidden" id="p-face">
+  <div class="card-h"><h2>Step 2 &middot; Face capture (Google MediaPipe)</h2><span class="badge info mono" id="uidTag2"></span></div>
+  <div class="grid-2">
+    <div>
+      <div class="cam">
+        <video id="video" playsinline muted></video>
+        <div class="guide"></div>
+        <div class="count" id="count"></div>
+        <div class="off" id="camOff">Starting camera...</div>
+        <div class="cam-msg" id="camMsg">Keep the face inside the oval.</div>
+      </div>
+      <div class="btn-row" style="margin-top:10px">
+        <button class="btn green" id="capBtn" onclick="captureFace()">Capture face</button>
+      </div>
+    </div>
+    <div>
+      <div class="notice info">Face the camera straight, remove glasses / cap, good front light. The system takes
+        {{ config_samples }} photos and checks each one with MediaPipe.</div>
+      <div id="faceResult"></div>
+      <div class="btn-row" style="margin-top:12px">
+        <button class="btn ghost" onclick="go('details')">Back</button>
+        <button class="btn" id="faceNext" onclick="go('finger')" disabled>Continue</button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- STEP 3 : fingerprint -->
+<section class="card panel hidden" id="p-finger">
+  <div class="card-h"><h2>Step 3 &middot; Fingerprint (R307S sensor)</h2><span class="badge info mono" id="uidTag3"></span></div>
+  <div class="grid-2">
+    <div class="fp-box" id="fpBox">
+      <svg width="76" height="76" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round">
+        <path d="M12 11c0 3.5-1 6.5-3 9"/><path d="M8.5 6.5A6 6 0 0 1 18 11c0 2.5-.3 4.8-1 7"/><path d="M6 9.5a6 6 0 0 0-.2 1.5c0 2-.5 3.8-1.3 5.3"/>
+        <path d="M12 7a4 4 0 0 0-4 4c0 2.6-.6 5-1.8 7"/><path d="M16 11.5c0 2.8-.5 5.5-1.5 8"/><path d="M4.5 6A10 10 0 0 1 22 11"/>
+      </svg>
+      <div class="fp-msg" id="fpMsg">Ready</div>
+      <div class="muted" id="fpSub">Sensor slot <b id="slotNo">-</b> will be used.</div>
+    </div>
+    <div>
+      <ol class="muted" style="padding-left:18px;margin-top:0">
+        <li>Click <b>Start fingerprint enrollment</b>.</li>
+        <li>LCD shows <b>Place finger</b> &rarr; person presses the finger on the sensor.</li>
+        <li>LCD shows <b>Remove finger</b> &rarr; lift it.</li>
+        <li>LCD shows <b>Place again</b> &rarr; same finger again. Done.</li>
+      </ol>
+      <div class="btn-row">
+        <button class="btn" id="fpStart" onclick="startFinger()">Start fingerprint enrollment</button>
+        <button class="btn ghost hidden" id="fpCancel" onclick="cancelFinger()">Cancel</button>
+      </div>
+      {% if sim_enabled %}
+      <div class="btn-row hidden" id="fpSim" style="margin-top:8px">
+        <button class="btn ghost sm" onclick="api('/api/sim/enroll',{ok:true})">Simulate success (no hardware)</button>
+      </div>
+      {% endif %}
+      <div class="btn-row" style="margin-top:12px">
+        <button class="btn ghost" onclick="go('face')">Back</button>
+        <button class="btn" id="fingerNext" onclick="go('done')" disabled>Continue</button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- STEP 4 : done -->
+<section class="card panel hidden" id="p-done">
+  <div class="card-h"><h2>Step 4 &middot; Enrollment complete</h2></div>
+  <div class="grid-2">
+    <div>
+      <div class="notice ok" id="doneNote">The person is enrolled and the pass is active.</div>
+      <div class="muted">Unique ID (type this on the keypad at the border)</div>
+      <div class="pass-uid" id="doneUid" style="font-size:34px"></div>
+      <p class="muted">The QR pass is signed by this server. A QR printed by someone else, even with the right UID, will be rejected.</p>
+      <div class="btn-row">
+        <a class="btn" id="passLink" href="#">Open digital pass / Print</a>
+        <a class="btn ghost" id="qrDl" href="#">Download QR</a>
+        <a class="btn ghost" href="{{ url_for('enroll_page') }}">Enroll another person</a>
+      </div>
+    </div>
+    <div style="text-align:center"><img id="doneQr" alt="QR pass" style="width:220px;height:220px"></div>
+  </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const state = {
+  uid: {{ (person.uid if person else None)|tojson }},
+  slot: {{ (person.finger_slot if person else None)|tojson }},
+  face: {{ (person.face_enrolled if person else False)|tojson }},
+  finger: {{ (person.finger_enrolled if person else False)|tojson }},
+  job: null,
+};
+const video = $("#video");
+let fpTimer = null;
+
+function go(step) {
+  if (step !== "details" && !state.uid) return;
+  document.querySelectorAll(".panel").forEach(p => p.classList.add("hidden"));
+  $("#p-" + step).classList.remove("hidden");
+  const order = ["details", "face", "finger", "done"];
+  const doneMap = { details: !!state.uid, face: state.face, finger: state.finger, done: state.face && state.finger };
+  document.querySelectorAll("#wiz div").forEach(el => {
+    el.className = el.dataset.step === step ? "cur" : (doneMap[el.dataset.step] ? "ok" : "");
+  });
+  $("#uidTag2").textContent = $("#uidTag3").textContent = state.uid ? "UID " + state.uid : "";
+  $("#slotNo").textContent = state.slot ?? "-";
+  $("#faceNext").disabled = !state.face;
+  $("#fingerNext").disabled = !state.finger;
+  if (step === "face") Cam.start(video).then(ok => ok && $("#camOff").classList.add("hidden"));
+  else Cam.stop(video);
+  if (step === "done") showDone();
+  window.scrollTo({ top: 0, behavior: "smooth" });
+}
+
+// ---- step 1 ----
+$("#detailsForm").addEventListener("submit", async e => {
+  e.preventDefault();
+  const body = Object.fromEntries(new FormData(e.target));
+  if (state.uid) body.uid = state.uid;
+  const r = await api("/api/enroll/details", body);
+  if (!r.ok) return toast(r.msg, "error");
+  state.uid = r.uid; state.slot = r.slot;
+  history.replaceState(null, "", "?uid=" + r.uid);
+  toast("Details saved. UID " + r.uid + " generated.", "success");
+  go(state.face ? (state.finger ? "done" : "finger") : "face");
+});
+
+// ---- step 2 ----
+async function captureFace() {
+  const btn = $("#capBtn");
+  if (!(await Cam.start(video))) return;
+  $("#camOff").classList.add("hidden");
+  btn.disabled = true;
+  try {
+    $("#camMsg").textContent = "Look straight at the camera...";
+    await Cam.countdown($("#count"), 3);
+    $("#camMsg").textContent = "Capturing 5 photos - keep still";
+    const images = await Cam.burst(video, {{ config_samples }}, 350);
+    $("#camMsg").textContent = "Checking faces with MediaPipe...";
+    const r = await api(`/api/enroll/${state.uid}/face`, { images });
+    const probs = (r.problems || []).map(p => `<li>${esc(p)}</li>`).join("");
+    if (r.ok) {
+      state.face = true;
+      $("#faceResult").innerHTML = `<div class="notice ok">${esc(r.msg)}.</div>
+        <div style="display:flex;gap:12px;align-items:center"><img src="${esc(r.photo)}" alt="Face" style="width:110px;height:110px;border-radius:8px;object-fit:cover">
+        <div class="muted">Photo for the pass.${probs ? "<br>Skipped frames:<ul style='margin:4px 0;padding-left:18px'>" + probs + "</ul>" : ""}</div></div>`;
+      $("#camMsg").textContent = "Face saved. Retake if the photo is not clear.";
+      btn.textContent = "Retake";
+      toast("Face captured", "success");
+    } else {
+      $("#faceResult").innerHTML = `<div class="notice bad">${esc(r.msg)}<ul style="margin:6px 0 0;padding-left:18px">${probs}</ul></div>`;
+      $("#camMsg").textContent = "Try again.";
+      toast("Face not captured", "error");
+    }
+    $("#faceNext").disabled = !state.face;
+  } finally { btn.disabled = false; }
+}
+
+// ---- step 3 ----
+function fpView(cls, msg, sub) {
+  $("#fpBox").className = "fp-box " + cls;
+  $("#fpMsg").textContent = msg;
+  if (sub !== undefined) $("#fpSub").innerHTML = sub;
+}
+async function startFinger() {
+  const r = await api(`/api/enroll/${state.uid}/finger`, {});
+  if (!r.ok) return toast(r.msg, "error");
+  state.job = r.job; state.slot = r.slot;
+  fpView("", "Waiting for ESP32...", `Slot <b>${r.slot}</b> &middot; watch the LCD`);
+  $("#fpStart").disabled = true;
+  $("#fpCancel").classList.remove("hidden");
+  $("#fpSim")?.classList.remove("hidden");
+  clearInterval(fpTimer);
+  fpTimer = setInterval(pollFinger, 700);
+}
+async function pollFinger() {
+  const d = await api("/api/gate");
+  const e = d.enroll && d.enroll.job === state.job ? d.enroll
+          : (d.last_enroll && d.last_enroll.job === state.job ? d.last_enroll : null);
+  if (!e) return;
+  if (e.status === "OK") {
+    state.finger = true; endFinger();
+    fpView("ok", "Fingerprint saved", esc(e.message));
+    toast("Fingerprint enrolled", "success");
+  } else if (e.status === "FAILED" || e.status === "CANCELLED") {
+    endFinger(); fpView("bad", e.status === "FAILED" ? "Failed" : "Cancelled", esc(e.message) + "<br>Click start to try again.");
+  } else {
+    fpView("", e.message || "In progress...");
+    if (!d.devices.main.online) $("#fpSub").innerHTML = '<span style="color:var(--red)">ESP32 controller is offline - check power / Wi-Fi.</span>';
+  }
+  $("#fingerNext").disabled = !state.finger;
+}
+function endFinger() {
+  clearInterval(fpTimer);
+  $("#fpStart").disabled = false;
+  $("#fpStart").textContent = state.finger ? "Re-enroll fingerprint" : "Start fingerprint enrollment";
+  $("#fpCancel").classList.add("hidden");
+  $("#fpSim")?.classList.add("hidden");
+  go("finger");
+}
+async function cancelFinger() { await api("/api/enroll/cancel", {}); pollFinger(); }
+
+// ---- step 4 ----
+function showDone() {
+  $("#doneUid").textContent = state.uid;
+  $("#doneQr").src = `/qr/${state.uid}.png?t=${Date.now()}`;
+  $("#passLink").href = `/person/${state.uid}`;
+  $("#qrDl").href = `/qr/${state.uid}.png?download=1`;
+  if (!(state.face && state.finger)) {
+    $("#doneNote").className = "notice warn";
+    $("#doneNote").textContent = "Enrollment incomplete: " + (!state.face ? "face " : "") + (!state.finger ? "fingerprint " : "") +
+      "missing. The person cannot cross until both are enrolled.";
+  }
+}
+
+if (state.finger) { $("#fpStart").textContent = "Re-enroll fingerprint"; fpView("ok", "Already enrolled", `Slot <b>${state.slot}</b>`); }
+go({{ start_step|tojson }});
+</script>
+{% endblock %}

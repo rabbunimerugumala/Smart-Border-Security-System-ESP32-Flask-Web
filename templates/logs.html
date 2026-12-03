@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block title %}Audit Logs{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <div class="breadcrumb">Home / Audit Logs</div>
+    <h1>Access Audit Trail</h1>
+    <div class="muted">Every attempt at the checkpoint is recorded permanently (latest 300 shown).</div>
+  </div>
+  <a class="btn ghost" href="{{ url_for('logs_csv') }}">Export CSV</a>
+</div>
+
+<div class="card">
+  <form class="inline-form" method="get" style="margin-bottom:14px">
+    <input name="q" value="{{ q }}" placeholder="Search UID or name">
+    <select name="result" style="flex:0 1 170px">
+      <option value="">All results</option>
+      {% for r in ['GRANTED','DENIED'] %}<option {{ 'selected' if result == r }}>{{ r }}</option>{% endfor %}
+    </select>
+    <button class="btn" type="submit">Filter</button>
+  </form>
+
+  <table class="rt">
+    <thead><tr><th>Date &amp; time</th><th>UID</th><th>Name</th><th>Result</th><th>Stage</th><th>Detail</th><th>Face score</th></tr></thead>
+    <tbody>
+    {% for l in logs %}
+      <tr>
+        <td data-label="Time">{{ l.created_at.strftime('%d %b %Y, %H:%M:%S') }}</td>
+        <td data-label="UID" class="mono">{% if l.uid %}<a href="{{ url_for('person_page', uid=l.uid) }}">{{ l.uid }}</a>{% else %}-{% endif %}</td>
+        <td data-label="Name">{{ l.name }}</td>
+        <td data-label="Result"><span class="badge {{ l.result }}">{{ l.result }}</span></td>
+        <td data-label="Stage">{{ l.stage }}</td>
+        <td data-label="Detail">{{ l.detail }}</td>
+        <td data-label="Face score">{{ l.face_score if l.face_score is not none else '-' }}</td>
+      </tr>
+    {% else %}
+      <tr><td colspan="7" class="empty">No log entries.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}
