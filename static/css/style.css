@@ -312,3 +312,15 @@ details.test summary { cursor: pointer; font-weight: 600; color: var(--muted); p
   .pass { box-shadow: none; border: 1px solid #999; }
   .pass-top { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
+
+/* ---------- laptop UID entry (HARDWARE_KEYPAD = False) ---------- */
+.uid-entry { margin-bottom: 16px; border-left: 4px solid var(--blue); }
+.uid-row { display: grid; grid-template-columns: 1fr auto auto; gap: 16px; align-items: center; }
+.uid-box { font-size: 30px; letter-spacing: .25em; text-align: center; font-weight: 700; min-height: 60px; }
+.numpad { display: grid; grid-template-columns: repeat(3, 56px); gap: 6px; }
+.numpad .btn { min-height: 44px; padding: 0; font-size: 17px; }
+.uid-go { min-height: 60px; padding: 0 24px; font-size: 16px; }
+@media (max-width: 960px) {
+  .uid-row { grid-template-columns: 1fr; justify-items: stretch; }
+  .numpad { grid-template-columns: repeat(3, 1fr); }
+}

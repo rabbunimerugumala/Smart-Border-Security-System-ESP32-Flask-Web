@@ -82,7 +82,8 @@ def csrf_guard():
 @app.context_processor
 def inject_globals():
     return {"sim_enabled": config.SIMULATOR_ENABLED, "uid_len": config.UID_LENGTH,
-            "config_samples": config.FACE_SAMPLES, "now": datetime.now()}
+            "config_samples": config.FACE_SAMPLES, "now": datetime.now(),
+            "hw_keypad": config.HARDWARE_KEYPAD}
 
 
 def ok(msg="OK", **extra):
@@ -253,6 +254,9 @@ def device_poll():
 @device_api
 def device_uid():
     _seen("main")
+    if not config.HARDWARE_KEYPAD:
+        gate.log_event("main", "Keypad UID ignored: HARDWARE_KEYPAD = False (type UID on laptop)")
+        return jsonify({"ok": False, "msg": "Use laptop"}), 409
     good, msg, code = do_uid((request.get_json(silent=True) or {}).get("uid"), "main")
     return jsonify({"ok": good, "msg": msg}), code
 
@@ -317,6 +321,15 @@ def api_gate():
     with gate.lock:
         gate.tick()
         return jsonify(gate.web_view())
+
+
+@app.post("/api/gate/uid")
+def api_gate_uid():
+    """UID typed on the laptop (Border Checkpoint page). Used when HARDWARE_KEYPAD = False."""
+    if config.HARDWARE_KEYPAD:
+        return fail("UID is entered on the ESP32 keypad (HARDWARE_KEYPAD = True in config.py)", 409)
+    good, msg, code = do_uid((request.get_json(silent=True) or {}).get("uid"), "laptop")
+    return jsonify({"ok": good, "msg": msg}), code
 
 
 @app.post("/api/gate/reset")

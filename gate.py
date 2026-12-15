@@ -48,7 +48,10 @@ class Gate:
         self.changed_at = time.time()
         self.seq += 1
 
-    def _idle(self, message="Enter UID on keypad and press #"):
+    def _idle(self, message=None):
+        if message is None:
+            message = ("Enter UID on keypad and press #" if config.HARDWARE_KEYPAD
+                       else "Type UID on the laptop screen")
         self.uid = None
         self.name = None
         self.person = None           # public_dict of the person being checked
@@ -89,7 +92,7 @@ class Gate:
             self.on_result("GRANTED", "Complete", "All 4 checks passed",
                            self.uid, self.name, self.face_score)
 
-    def reset(self, message="Enter UID on keypad and press #"):
+    def reset(self, message=None):
         self._idle(message)
 
     # ---------- enrollment ----------
@@ -130,7 +133,8 @@ class Gate:
     def lcd(self):
         first = (self.name or "").split(" ")[0]
         return {
-            "IDLE": ("Border CheckPost", "Enter UID + #"),
+            "IDLE": ("Border CheckPost",
+                     "Enter UID + #" if config.HARDWARE_KEYPAD else "UID on laptop"),
             "WAITING_FINGER": (_short("Hi " + first), "Place finger"),
             "WAITING_FACE": ("Finger OK", "Face: see laptop"),
             "WAITING_QR": ("Face OK", "Show QR to cam"),
@@ -144,6 +148,7 @@ class Gate:
         """Compact JSON for the ESP32 main controller."""
         l1, l2 = self.lcd()
         return {"seq": self.seq, "step": self.step, "lcd1": l1, "lcd2": l2,
+                "kp": 1 if config.HARDWARE_KEYPAD else 0,
                 "job": self.enroll["job"] if self.enroll else 0,
                 "slot": self.enroll["slot"] if self.enroll else 0}
 
@@ -152,6 +157,7 @@ class Gate:
         m, c = self.devices["main"], self.devices["cam"]
         return {
             "seq": self.seq, "step": self.step, "message": self.message,
+            "keypad": "hardware" if config.HARDWARE_KEYPAD else "laptop",
             "person": self.person, "reason": self.reason, "fail_stage": self.fail_stage,
             "finger_tries_left": config.MAX_FINGER_TRIES - self.finger_tries,
             "face_tries_left": config.MAX_FACE_TRIES - self.face_tries,

@@ -47,6 +47,12 @@ const int      SERVO_OPEN   = 90;
 const uint32_t GATE_OPEN_MS = 5000;
 const uint32_t POLL_MS      = 300;
 
+// Keypad on/off.
+//  1 = keypad connected. Whether it is used is decided by the laptop:
+//      HARDWARE_KEYPAD in config.py (True = this keypad, False = UID typed on laptop).
+//  0 = keypad not connected / faulty: it is never scanned (no ghost keys).
+#define USE_KEYPAD 1
+
 // ===================== 2. PINS (conflict-free, no extra resistors) =====================
 // R307S fingerprint (UART2). RX only receives, so it uses an input-only pin.
 #define PIN_FP_RX   35   // ESP32 RX  <-  R307S TX
@@ -86,6 +92,7 @@ long     seq = -1;               // server change counter
 int      lastEnrollJob = 0;
 bool     fpOk = false;
 bool     serverOk = false;
+bool     keypadOn = true;        // laptop says: use the ESP32 keypad for the UID?
 String   typed = "";             // UID being typed
 String   srvL1 = "", srvL2 = "";  // LCD text sent by the server
 uint32_t lastPoll = 0, tempUntil = 0, gateCloseAt = 0, lastWifiTry = 0;
@@ -177,6 +184,7 @@ void keypadTask(void*) {
 
 char readKey() {   // next pressed key from the queue, 0 if none
   char k = 0;
+  if (!keyQueue) return 0;
   return xQueueReceive(keyQueue, &k, 0) == pdTRUE ? k : 0;
 }
 
@@ -235,7 +243,7 @@ void onStateChange(const String& newStep, long newSeq) {
     setStageLeds(step);
     Serial.printf("[STATE] %s -> %s\n", prev.c_str(), step.c_str());
     if (!canType()) typed = "";         // a check / enrollment started: drop half-typed UID
-    xQueueReset(keyQueue);              // ignore keys pressed while the board was busy
+    if (keyQueue) xQueueReset(keyQueue);   // ignore keys pressed while the board was busy
     if (step == "GRANTED") { openGate(); beepPattern(2, 120, 120); }
     else if (step == "DENIED") beepPattern(3, 250, 150);
     else if (step == "WAITING_FINGER") beep(60);
@@ -366,6 +374,13 @@ void poll() {
   JsonDocument d;
   String path = "/api/device/poll?fp=" + String(fpOk ? 1 : 0) + "&rssi=" + String(WiFi.RSSI());
   if (!apiCall("GET", path, "", d)) return;
+  bool kp = (d["kp"] | 1) == 1;
+  if (kp != keypadOn) {
+    keypadOn = kp;
+    typed = "";
+    Serial.println(keypadOn ? "[KEYPAD] ON - UID typed on this keypad"
+                            : "[KEYPAD] OFF - UID typed on the laptop (config.py HARDWARE_KEYPAD = False)");
+  }
   srvL1 = String(d["lcd1"] | "");
   srvL2 = String(d["lcd2"] | "");
   long s = d["seq"] | -1L;
@@ -391,6 +406,10 @@ void submitUid() {
 }
 
 void handleKey(char k) {
+  if (!keypadOn) {                                 // laptop mode: keypad ignored
+    Serial.printf("[KEY] %c ignored (keypad OFF, use laptop)\n", k);
+    return;
+  }
   Serial.printf("[KEY] %c\n", k);
   beep(25);
   if (k == 'D') {                                  // cancel
@@ -446,6 +465,8 @@ void handleSerial() {
     Serial.printf("Sensor OK, %d templates stored\n", finger.templateCount);
   } else if (cmd == "fpclear") {
     Serial.println(finger.emptyDatabase() == FINGERPRINT_OK ? "All templates deleted" : "Failed");
+  } else if ((cmd == "key" || cmd == "keyraw") && !keypadTaskHandle) {
+    Serial.println("Keypad disabled in firmware (USE_KEYPAD 0)");
   } else if (cmd == "key") {
     Serial.println("Press keys for 10 s...");
     uint32_t t = millis();
@@ -500,9 +521,13 @@ void setup() {
 
   const int outs[] = {LED_UID, LED_FINGER, LED_FACE, LED_QR, LED_GRANTED, LED_DENIED, PIN_BUZZER};
   for (int pin : outs) { pinMode(pin, OUTPUT); digitalWrite(pin, LOW); }
+#if USE_KEYPAD
   keypadPinsInit();
   keyQueue = xQueueCreate(16, sizeof(char));
   xTaskCreatePinnedToCore(keypadTask, "keypad", 2048, NULL, 2, &keypadTaskHandle, 1);
+#else
+  Serial.println("[KEYPAD] disabled in firmware (USE_KEYPAD 0) - UID must be typed on the laptop");
+#endif
 
   Wire.begin(PIN_SDA, PIN_SCL);
   lcd.init();

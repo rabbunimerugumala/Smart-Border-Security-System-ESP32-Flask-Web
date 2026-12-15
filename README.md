@@ -216,7 +216,7 @@ Complete firmware explanation: [firmware/README.md](firmware/README.md).
 | **Audit Logs** `/logs` | full history, filter, CSV export |
 | **Hardware** `/hardware` | ESP32 + ESP32-CAM status, live event log, firmware settings to copy |
 
-**Keypad:** `0-9` type UID · `*` backspace · `C` clear · `#` submit · `D` cancel.
+**Keypad** (when `HARDWARE_KEYPAD = True`): `0-9` type UID · `*` backspace · `C` clear · `#` submit · `D` cancel.
 
 **Meaning of outputs:**
 
@@ -228,6 +228,18 @@ Complete firmware explanation: [firmware/README.md](firmware/README.md).
 | Red LED slow blink | laptop server not reachable |
 
 Step-by-step operator instructions and a demo script: [docs/USER_GUIDE.md](docs/USER_GUIDE.md).
+
+### UID entry: ESP32 keypad or laptop (switch)
+One setting in `config.py` decides where step 1 (the UID) is typed:
+
+| `HARDWARE_KEYPAD` | UID typed on | ESP32 keypad | LCD (idle) |
+|---|---|---|---|
+| `True` | 4x4 keypad on the ESP32 | used | `Enter UID + #` |
+| `False` *(current)* | laptop: **Border Checkpoint** shows a UID box + number pad (keyboard works too) | ignored | `UID on laptop` |
+
+Change it, restart `python app.py`, and the ESP32 switches automatically (no re-upload).
+Fingerprint, face and QR steps work the same in both modes.
+If the keypad is unplugged or faulty, also set `#define USE_KEYPAD 0` in the firmware so it is never scanned.
 
 ### Test without hardware
 `config.py → SIMULATOR_ENABLED = True` → **Border Checkpoint → Test without hardware**: send UID,
@@ -280,6 +292,7 @@ border_security_system/
 |---|---|---|
 | `PORT` | 5000 | server port (in `SERVER_URL`) |
 | `DEVICE_KEY` | BSS-DEVICE-2026 | must equal firmware `DEVICE_KEY` |
+| `HARDWARE_KEYPAD` | False | `True` = UID on ESP32 keypad, `False` = UID typed on the laptop |
 | `SIMULATOR_ENABLED` | True | show the test panel |
 | `UID_LENGTH` | 6 | keypad digits (firmware `UID_LENGTH` too) |
 | `MAX_FINGER_SLOT` | 127 | sensor slots used |

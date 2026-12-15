@@ -23,6 +23,13 @@ DEVICE_KEY = os.environ.get("BSS_DEVICE_KEY", "BSS-DEVICE-2026")
 MAIN_OFFLINE_AFTER = 6           # seconds without a poll -> ESP32 main shown offline
 CAM_OFFLINE_AFTER = 30           # seconds without a heartbeat -> ESP32-CAM shown offline
 
+# ---- Where the UID is typed (step 1) ----
+# True  : the person types the UID on the 4x4 keypad wired to the ESP32.
+# False : the UID is typed on the laptop (Border Checkpoint page has an on-screen number pad);
+#         the ESP32 keypad is ignored and the LCD says "Type UID on laptop".
+# Restart app.py after changing. The ESP32 picks it up automatically (no re-upload needed).
+HARDWARE_KEYPAD = False
+
 # ---- Test panel ----
 # Shows "Test without hardware" buttons on the checkpoint page. Turn off for the final demo
 # if you want only real hardware to drive the flow.

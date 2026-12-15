@@ -72,6 +72,7 @@ const int     SERVO_CLOSED = 0;      // gate closed angle
 const int     SERVO_OPEN   = 90;     // gate open angle
 const uint32_t GATE_OPEN_MS = 5000;  // how long the gate stays open
 const uint32_t POLL_MS      = 300;   // how often the server is polled
+#define USE_KEYPAD 1                // 0 = keypad never scanned (unplugged / faulty keypad)
 ```
 
 ---
@@ -124,9 +125,13 @@ loop()  (never blocks for long)
 ```
 
 ### 3.3 How state syncing works
+`kp` tells the board whether to use its keypad for the UID: `1` when `HARDWARE_KEYPAD = True` in
+`config.py`, `0` when the UID is typed on the laptop. With `kp = 0`, key presses are only logged
+(`[KEY] 5 ignored (keypad OFF, use laptop)`). Switching needs no re-upload.
+
 The server returns:
 ```json
-{"seq": 12, "step": "WAITING_FINGER", "lcd1": "Hi Rajesh", "lcd2": "Place finger", "job": 0, "slot": 0}
+{"seq": 12, "step": "WAITING_FINGER", "lcd1": "Hi Rajesh", "lcd2": "Place finger", "kp": 1, "job": 0, "slot": 0}
 ```
 - `seq` increases on **every** change on the server. The ESP32 only reacts when `seq` changes,
   so a beep or gate opening never happens twice.

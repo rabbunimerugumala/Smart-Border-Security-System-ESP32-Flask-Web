@@ -73,6 +73,9 @@ Fill in full name (as on ID), gender, date of birth, nationality, category, ID d
 ---
 
 ## 4. Checking a person at the border
+> **Where is the UID typed?** `config.py → HARDWARE_KEYPAD`. `False` (current): type it in the
+> **Step 1 · Enter UID** box on the Border Checkpoint page (number pad or keyboard, then *Verify UID*).
+> `True`: the person types it on the ESP32 keypad and presses `#`. Restart `app.py` after changing.
 Keep **Border Checkpoint** open on the laptop. The big banner and the 4 step boxes show progress live.
 
 | Step | Person does | Laptop shows | Gate shows |
