@@ -324,3 +324,13 @@ details.test summary { cursor: pointer; font-weight: 600; color: var(--muted); p
   .uid-row { grid-template-columns: 1fr; justify-items: stretch; }
   .numpad { grid-template-columns: repeat(3, 1fr); }
 }
+
+/* ---------- UID entry mode button ---------- */
+.uid-mode { display: inline-flex; align-items: center; border: 1px solid var(--border); border-radius: 8px;
+            background: #fff; overflow: hidden; }
+.uid-mode-label { padding: 0 10px; font-size: 12px; font-weight: 700; color: var(--muted); text-transform: uppercase;
+                  letter-spacing: .03em; border-right: 1px solid var(--border); align-self: stretch; display: flex; align-items: center; }
+.uid-mode button { border: 0; background: #fff; padding: 9px 14px; font: 600 14px inherit; color: var(--muted); cursor: pointer; min-height: 38px; }
+.uid-mode button + button { border-left: 1px solid var(--border); }
+.uid-mode button.on { background: var(--blue); color: #fff; }
+.uid-mode button:not(.on):hover { background: var(--blue-soft); color: var(--navy); }

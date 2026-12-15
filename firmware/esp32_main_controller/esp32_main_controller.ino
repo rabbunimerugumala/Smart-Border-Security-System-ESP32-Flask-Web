@@ -48,9 +48,9 @@ const uint32_t GATE_OPEN_MS = 5000;
 const uint32_t POLL_MS      = 300;
 
 // Keypad on/off.
-//  1 = keypad connected. Whether it is used is decided by the laptop:
-//      HARDWARE_KEYPAD in config.py (True = this keypad, False = UID typed on laptop).
-//  0 = keypad not connected / faulty: it is never scanned (no ghost keys).
+//  1 = keypad connected. The laptop decides if it is used: "UID entry" button on the website
+//      (Laptop = keypad not scanned at all, ESP32 keypad = keypad used for the UID).
+//  0 = keypad not connected / faulty: never scanned, whatever the website says.
 #define USE_KEYPAD 1
 
 // ===================== 2. PINS (conflict-free, no extra resistors) =====================
@@ -92,7 +92,7 @@ long     seq = -1;               // server change counter
 int      lastEnrollJob = 0;
 bool     fpOk = false;
 bool     serverOk = false;
-bool     keypadOn = true;        // laptop says: use the ESP32 keypad for the UID?
+volatile bool keypadOn = false; // laptop says: use the ESP32 keypad for the UID? (off until told)
 String   typed = "";             // UID being typed
 String   srvL1 = "", srvL2 = "";  // LCD text sent by the server
 uint32_t lastPoll = 0, tempUntil = 0, gateCloseAt = 0, lastWifiTry = 0;
@@ -170,6 +170,11 @@ void keypadTask(void*) {
   char lastRaw = 0, stable = 0;
   uint8_t same = 0;
   for (;;) {
+    if (!keypadOn) {                          // laptop mode: keypad not scanned at all
+      lastRaw = stable = 0; same = 0;
+      vTaskDelay(pdMS_TO_TICKS(50));
+      continue;
+    }
     char raw = scanKeypadRaw();
     if (raw == lastRaw) { if (same < 255) same++; } else { lastRaw = raw; same = 0; }
     if (same == 3 && raw != stable) {       // stable for ~30 ms = real press / release
@@ -378,8 +383,9 @@ void poll() {
   if (kp != keypadOn) {
     keypadOn = kp;
     typed = "";
+    if (keyQueue) xQueueReset(keyQueue);
     Serial.println(keypadOn ? "[KEYPAD] ON - UID typed on this keypad"
-                            : "[KEYPAD] OFF - UID typed on the laptop (config.py HARDWARE_KEYPAD = False)");
+                            : "[KEYPAD] OFF - UID typed on the laptop (website: UID entry = Laptop)");
   }
   srvL1 = String(d["lcd1"] | "");
   srvL2 = String(d["lcd2"] | "");
@@ -407,7 +413,7 @@ void submitUid() {
 
 void handleKey(char k) {
   if (!keypadOn) {                                 // laptop mode: keypad ignored
-    Serial.printf("[KEY] %c ignored (keypad OFF, use laptop)\n", k);
+    Serial.printf("[KEY] %c ignored (UID entry = Laptop)\n", k);
     return;
   }
   Serial.printf("[KEY] %c\n", k);
@@ -467,6 +473,8 @@ void handleSerial() {
     Serial.println(finger.emptyDatabase() == FINGERPRINT_OK ? "All templates deleted" : "Failed");
   } else if ((cmd == "key" || cmd == "keyraw") && !keypadTaskHandle) {
     Serial.println("Keypad disabled in firmware (USE_KEYPAD 0)");
+  } else if (cmd == "key" && !keypadOn) {
+    Serial.println("Keypad is OFF (website UID entry = Laptop). Use 'keyraw' to test the wiring.");
   } else if (cmd == "key") {
     Serial.println("Press keys for 10 s...");
     uint32_t t = millis();

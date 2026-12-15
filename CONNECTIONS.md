@@ -80,8 +80,9 @@ The keypad ribbon plugs into **8 neighbouring pins** on the left side (GPIO32 â†
 
 ## 3. Keypad (no resistors)
 
-> The keypad is only used when `HARDWARE_KEYPAD = True` in `config.py`. With `False` the UID is typed
-> on the laptop and the keypad can stay connected or be removed. If you remove it, set `#define USE_KEYPAD 0` in the firmware.
+> The keypad is only used when the website's **UID entry** button is set to **ESP32 keypad**. In
+> **Laptop** mode (default) it isn't scanned at all, so it can stay connected or be removed.
+> If you remove it for good, you can also set `#define USE_KEYPAD 0` in the firmware.
 
 Hold the keypad face up. Ribbon pins, left â†’ right:
 

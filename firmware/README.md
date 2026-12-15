@@ -125,9 +125,11 @@ loop()  (never blocks for long)
 ```
 
 ### 3.3 How state syncing works
-`kp` tells the board whether to use its keypad for the UID: `1` when `HARDWARE_KEYPAD = True` in
-`config.py`, `0` when the UID is typed on the laptop. With `kp = 0`, key presses are only logged
-(`[KEY] 5 ignored (keypad OFF, use laptop)`). Switching needs no re-upload.
+`kp` tells the board whether to use its keypad for the UID. It follows the **UID entry** button on
+the website: `0` = Laptop (default; the keypad task **stops scanning**, so a faulty keypad can't
+produce ghost keys), `1` = ESP32 keypad. The board starts with the keypad off and turns it on only when
+the laptop sends `kp = 1`. Switching needs no re-upload. Serial shows `[KEYPAD] ON` / `[KEYPAD] OFF`.
+`keyraw` still tests the keypad wiring in both modes; `key` needs the ESP32 keypad mode.
 
 The server returns:
 ```json

@@ -22,6 +22,7 @@ Device API (ESP32 boards, header X-Device-Key)
 import csv
 import hmac
 import io
+import json
 import os
 import re
 import socket
@@ -48,6 +49,24 @@ app.config.update(
     MAX_CONTENT_LENGTH=16 * 1024 * 1024,
 )
 SECRET = config.load_secret()
+
+
+def load_settings():
+    """Apply settings saved from the website (instance/settings.json) over config.py defaults."""
+    try:
+        with open(config.SETTINGS_PATH) as f:
+            saved = json.load(f)
+        config.HARDWARE_KEYPAD = bool(saved.get("hardware_keypad", config.HARDWARE_KEYPAD))
+    except (OSError, ValueError):
+        pass
+
+
+def save_settings():
+    with open(config.SETTINGS_PATH, "w") as f:
+        json.dump({"hardware_keypad": config.HARDWARE_KEYPAD}, f)
+
+
+load_settings()
 db.init_app(app)
 gate = Gate()
 
@@ -323,11 +342,26 @@ def api_gate():
         return jsonify(gate.web_view())
 
 
+@app.post("/api/settings/keypad")
+def api_settings_keypad():
+    """Mode button: where the UID is typed. {"hardware": false} = laptop, true = ESP32 keypad."""
+    hardware = bool((request.get_json(silent=True) or {}).get("hardware"))
+    with gate.lock:
+        config.HARDWARE_KEYPAD = hardware
+        save_settings()
+        if gate.step == "IDLE":
+            gate.reset()            # new idle message + seq bump -> ESP32 redraws its LCD
+        else:
+            gate.seq += 1
+        gate.log_event("laptop", "UID entry mode -> " + ("ESP32 keypad" if hardware else "laptop"))
+    return ok("UID entry: " + ("ESP32 keypad" if hardware else "laptop"), hardware=hardware)
+
+
 @app.post("/api/gate/uid")
 def api_gate_uid():
     """UID typed on the laptop (Border Checkpoint page). Used when HARDWARE_KEYPAD = False."""
     if config.HARDWARE_KEYPAD:
-        return fail("UID is entered on the ESP32 keypad (HARDWARE_KEYPAD = True in config.py)", 409)
+        return fail("UID entry is set to ESP32 keypad - switch the UID entry button to Laptop", 409)
     good, msg, code = do_uid((request.get_json(silent=True) or {}).get("uid"), "laptop")
     return jsonify({"ok": good, "msg": msg}), code
 

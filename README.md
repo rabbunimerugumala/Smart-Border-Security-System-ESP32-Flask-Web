@@ -229,15 +229,18 @@ Complete firmware explanation: [firmware/README.md](firmware/README.md).
 
 Step-by-step operator instructions and a demo script: [docs/USER_GUIDE.md](docs/USER_GUIDE.md).
 
-### UID entry: ESP32 keypad or laptop (switch)
-One setting in `config.py` decides where step 1 (the UID) is typed:
+### UID entry mode: laptop or ESP32 keypad (button)
+The **UID entry** button at the top of the **Border Checkpoint** and **Hardware** pages decides where
+step 1 (the UID) is typed:
 
-| `HARDWARE_KEYPAD` | UID typed on | ESP32 keypad | LCD (idle) |
+| Button | UID typed on | ESP32 keypad | LCD (idle) |
 |---|---|---|---|
-| `True` | 4x4 keypad on the ESP32 | used | `Enter UID + #` |
-| `False` *(current)* | laptop: **Border Checkpoint** shows a UID box + number pad (keyboard works too) | ignored | `UID on laptop` |
+| **Laptop** *(default)* | laptop: UID box + number pad on the Checkpoint page (keyboard + Enter work too) | **not scanned at all** | `UID on laptop` |
+| **ESP32 keypad** | 4x4 keypad on the ESP32, then `#` | used | `Enter UID + #` |
 
-Change it, restart `python app.py`, and the ESP32 switches automatically (no re-upload).
+One click switches it instantly. The choice is saved (`instance/settings.json`), so it survives restarts.
+The ESP32 follows within a second, with no re-upload. `HARDWARE_KEYPAD` in `config.py` is only the
+default for a fresh installation.
 Fingerprint, face and QR steps work the same in both modes.
 If the keypad is unplugged or faulty, also set `#define USE_KEYPAD 0` in the firmware so it is never scanned.
 
@@ -292,7 +295,7 @@ border_security_system/
 |---|---|---|
 | `PORT` | 5000 | server port (in `SERVER_URL`) |
 | `DEVICE_KEY` | BSS-DEVICE-2026 | must equal firmware `DEVICE_KEY` |
-| `HARDWARE_KEYPAD` | False | `True` = UID on ESP32 keypad, `False` = UID typed on the laptop |
+| `HARDWARE_KEYPAD` | False | default UID entry mode for a new install (`False` = laptop). Normally changed with the **UID entry** button |
 | `SIMULATOR_ENABLED` | True | show the test panel |
 | `UID_LENGTH` | 6 | keypad digits (firmware `UID_LENGTH` too) |
 | `MAX_FINGER_SLOT` | 127 | sensor slots used |

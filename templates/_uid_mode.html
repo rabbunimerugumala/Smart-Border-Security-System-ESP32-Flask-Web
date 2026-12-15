@@ -1,0 +1,6 @@
+{# UID entry mode button (laptop / ESP32 keypad). Saved on the server, ESP32 follows it. #}
+<div class="uid-mode" role="group" aria-label="UID entry mode">
+  <span class="uid-mode-label">UID entry</span>
+  <button type="button" class="{{ 'on' if not hw_keypad }}" onclick="setUidMode(false)" {{ 'aria-pressed=true' if not hw_keypad }}>Laptop</button>
+  <button type="button" class="{{ 'on' if hw_keypad }}" onclick="setUidMode(true)" {{ 'aria-pressed=true' if hw_keypad }}>ESP32 keypad</button>
+</div>

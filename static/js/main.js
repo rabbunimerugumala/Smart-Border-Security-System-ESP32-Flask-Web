@@ -87,3 +87,10 @@ function renderDevices(el, devs) {
     chip(m.online && m.fp_ok, "Fingerprint Sensor", m.online && m.fp_ok === false ? " (not found)" : "") +
     chip(c.online, "ESP32-CAM (QR)");
 }
+
+// UID entry mode button: false = typed on the laptop, true = ESP32 keypad
+async function setUidMode(hardware) {
+  const r = await api("/api/settings/keypad", { hardware });
+  toast(r.msg || "Saved", r.ok ? "success" : "error");
+  if (r.ok) setTimeout(() => location.reload(), 500);
+}

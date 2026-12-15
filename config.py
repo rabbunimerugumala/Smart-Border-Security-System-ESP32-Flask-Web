@@ -24,11 +24,13 @@ MAIN_OFFLINE_AFTER = 6           # seconds without a poll -> ESP32 main shown of
 CAM_OFFLINE_AFTER = 30           # seconds without a heartbeat -> ESP32-CAM shown offline
 
 # ---- Where the UID is typed (step 1) ----
+# False : UID typed on the laptop (Border Checkpoint page: UID box + number pad). ESP32 keypad off.
 # True  : the person types the UID on the 4x4 keypad wired to the ESP32.
-# False : the UID is typed on the laptop (Border Checkpoint page has an on-screen number pad);
-#         the ESP32 keypad is ignored and the LCD says "Type UID on laptop".
-# Restart app.py after changing. The ESP32 picks it up automatically (no re-upload needed).
+# Normally switched with the "UID entry" button on the Checkpoint / Hardware page; the choice is
+# saved in instance/settings.json. This value is only the default for a fresh installation.
+# The ESP32 follows the mode automatically (no re-upload needed).
 HARDWARE_KEYPAD = False
+SETTINGS_PATH = os.path.join(INSTANCE_DIR, "settings.json")
 
 # ---- Test panel ----
 # Shows "Test without hardware" buttons on the checkpoint page. Turn off for the final demo
