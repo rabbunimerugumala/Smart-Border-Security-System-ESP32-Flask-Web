@@ -1,6 +1,25 @@
-# Python 3.10 - 3.12 (mediapipe 0.10.14 has no wheels for 3.13+)
+# Smart Border Security System - Python packages for the laptop server
+# Python 3.10, 3.11 or 3.12 (tested on 3.12.10). Python 3.13+ is NOT supported by mediapipe 0.10.21.
+# Install:  pip install -r requirements.txt
+#
+# These are exact, tested versions. Notes:
+#  - mediapipe must stay 0.10.21: newer versions (0.10.30+) removed the Face Mesh API this project uses,
+#    and older ones (0.10.14) can no longer be downloaded.
+#  - Do NOT also install "opencv-python": it clashes with opencv-contrib-python,
+#    which contains the cv2.face module (LBPH face recognition).
+
+# Web server + database
 Flask==3.0.3
+Werkzeug==3.1.9
 Flask-SQLAlchemy==3.1.1
+SQLAlchemy==2.1.9
+
+# QR pass generation
 qrcode[pil]==7.4.2
-mediapipe==0.10.14          # face mesh (also installs opencv-contrib-python + numpy)
-opencv-contrib-python       # provides cv2.face (LBPH). Do NOT also install opencv-python.
+Pillow==10.4.0
+
+# Face detection (MediaPipe) + face recognition (OpenCV LBPH)
+mediapipe==0.10.21
+opencv-contrib-python==4.11.0.86
+numpy==1.26.4
+protobuf==4.25.9

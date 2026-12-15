@@ -81,7 +81,8 @@
         <path d="M12 7a4 4 0 0 0-4 4c0 2.6-.6 5-1.8 7"/><path d="M16 11.5c0 2.8-.5 5.5-1.5 8"/><path d="M4.5 6A10 10 0 0 1 22 11"/>
       </svg>
       <div class="fp-msg" id="fpMsg">Ready</div>
-      <div class="muted" id="fpSub">Sensor slot <b id="slotNo">-</b> will be used.</div>
+      <div class="muted">Sensor slot <b id="slotNo">-</b></div>
+      <div class="muted" id="fpSub"></div>
     </div>
     <div>
       <ol class="muted" style="padding-left:18px;margin-top:0">
@@ -113,7 +114,7 @@
   <div class="grid-2">
     <div>
       <div class="notice ok" id="doneNote">The person is enrolled and the pass is active.</div>
-      <div class="muted">Unique ID (type this on the keypad at the border)</div>
+      <div class="muted">Unique ID (enter this at the border checkpoint)</div>
       <div class="pass-uid" id="doneUid" style="font-size:34px"></div>
       <p class="muted">The QR pass is signed by this server. A QR printed by someone else, even with the right UID, will be rejected.</p>
       <div class="btn-row">
@@ -148,8 +149,10 @@ function go(step) {
   document.querySelectorAll("#wiz div").forEach(el => {
     el.className = el.dataset.step === step ? "cur" : (doneMap[el.dataset.step] ? "ok" : "");
   });
-  $("#uidTag2").textContent = $("#uidTag3").textContent = state.uid ? "UID " + state.uid : "";
-  $("#slotNo").textContent = state.slot ?? "-";
+  const setText = (sel, v) => { const el = $(sel); if (el) el.textContent = v; };
+  setText("#uidTag2", state.uid ? "UID " + state.uid : "");
+  setText("#uidTag3", state.uid ? "UID " + state.uid : "");
+  setText("#slotNo", state.slot ?? "-");
   $("#faceNext").disabled = !state.face;
   $("#fingerNext").disabled = !state.finger;
   if (step === "face") Cam.start(video).then(ok => ok && $("#camOff").classList.add("hidden"));
@@ -212,7 +215,7 @@ async function startFinger() {
   const r = await api(`/api/enroll/${state.uid}/finger`, {});
   if (!r.ok) return toast(r.msg, "error");
   state.job = r.job; state.slot = r.slot;
-  fpView("", "Waiting for ESP32...", `Slot <b>${r.slot}</b> &middot; watch the LCD`);
+  fpView("", "Waiting for ESP32...", "Watch the LCD at the gate");
   $("#fpStart").disabled = true;
   $("#fpCancel").classList.remove("hidden");
   $("#fpSim")?.classList.remove("hidden");
@@ -259,7 +262,7 @@ function showDone() {
   }
 }
 
-if (state.finger) { $("#fpStart").textContent = "Re-enroll fingerprint"; fpView("ok", "Already enrolled", `Slot <b>${state.slot}</b>`); }
+if (state.finger) { $("#fpStart").textContent = "Re-enroll fingerprint"; fpView("ok", "Already enrolled", "Stored in the sensor"); }
 go({{ start_step|tojson }});
 </script>
 {% endblock %}

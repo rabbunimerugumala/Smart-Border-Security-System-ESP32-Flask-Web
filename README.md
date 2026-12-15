@@ -13,6 +13,9 @@
 | Document | What's inside |
 |---|---|
 | **README.md** (this file) | Overview, features, workflows, connections summary, setup, usage, troubleshooting |
+| **[INSTALL.md](INSTALL.md)** | ⭐ **What to install on a laptop** (Python, packages, Arduino IDE, ESP32 libraries) step by step |
+| **[TECH_STACK.md](TECH_STACK.md)** | ⭐ **What technology is used and why**: short summary for presentation |
+| **[CHANGE_LAPTOP_OR_WIFI.md](CHANGE_LAPTOP_OR_WIFI.md)** | ⭐ **Wi-Fi or laptop changed?** How to get the laptop IP + the 3 lines to update in the ESP32 code |
 | **[CONNECTIONS.md](CONNECTIONS.md)** | ⭐ **Final wiring: every wire in one table**, board header view, keypad (no resistors), parts, wiring checks |
 | [docs/SYSTEM_DESIGN.md](docs/SYSTEM_DESIGN.md) | Architecture, sequence and state diagrams, database, face algorithm, security design |
 | [docs/HARDWARE_CONNECTIONS.md](docs/HARDWARE_CONNECTIONS.md) | Parts list, pinout diagram, every wire, power design, assembly + test order |
@@ -170,7 +173,8 @@ Full wiring diagrams, assembly order and per-component tests: [docs/HARDWARE_CON
 ---
 
 ## 6. Software setup (Windows laptop)
-**Requirements:** Python **3.10-3.12** (MediaPipe 0.10.14 has no 3.13 wheels), webcam, Chrome/Edge.
+**Requirements:** Python **3.10-3.12** (MediaPipe 0.10.21 has no 3.13 wheels), webcam, Chrome/Edge.
+Full step-by-step install (Python + Arduino IDE + libraries): **[INSTALL.md](INSTALL.md)**.
 ```bat
 cd border_security_system
 python -m venv venv
