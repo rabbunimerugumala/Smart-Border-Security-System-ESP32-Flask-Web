@@ -38,18 +38,18 @@
   <table class="rt">
     <thead><tr><th>Component</th><th>Component pin</th><th>ESP32 pin</th><th>Power</th></tr></thead>
     <tbody>
-      <tr><td data-label="Component">R307S fingerprint</td><td data-label="Pin">TX / RX</td><td data-label="ESP32">GPIO16 (RX2) / GPIO17 (TX2)</td><td data-label="Power">5V, GND</td></tr>
+      <tr><td data-label="Component">R307S fingerprint</td><td data-label="Pin">TX / RX</td><td data-label="ESP32">GPIO35 (RX) / GPIO17 (TX)</td><td data-label="Power">5V, GND</td></tr>
       <tr><td data-label="Component">16x2 LCD (I2C)</td><td data-label="Pin">SDA / SCL</td><td data-label="ESP32">GPIO21 / GPIO22</td><td data-label="Power">5V, GND</td></tr>
-      <tr><td data-label="Component">4x4 keypad rows</td><td data-label="Pin">R1 R2 R3 R4</td><td data-label="ESP32">GPIO36 (VP), 39 (VN), 34, 35 + 10k pull-up each to 3V3</td><td data-label="Power">-</td></tr>
-      <tr><td data-label="Component">4x4 keypad columns</td><td data-label="Pin">C1 C2 C3 C4</td><td data-label="ESP32">GPIO32, 33, 25, 26</td><td data-label="Power">-</td></tr>
+      <tr><td data-label="Component">4x4 keypad rows</td><td data-label="Pin">R1 R2 R3 R4</td><td data-label="ESP32">GPIO32, 33, 25, 26 (internal pull-ups)</td><td data-label="Power">-</td></tr>
+      <tr><td data-label="Component">4x4 keypad columns</td><td data-label="Pin">C1 C2 C3 C4</td><td data-label="ESP32">GPIO27, 14, 12, 13</td><td data-label="Power">-</td></tr>
       <tr><td data-label="Component">LED 1 UID (blue)</td><td data-label="Pin">Anode via 220&Omega;</td><td data-label="ESP32">GPIO23</td><td data-label="Power">Cathode GND</td></tr>
       <tr><td data-label="Component">LED 2 Finger (blue)</td><td data-label="Pin">Anode via 220&Omega;</td><td data-label="ESP32">GPIO19</td><td data-label="Power">Cathode GND</td></tr>
       <tr><td data-label="Component">LED 3 Face (blue)</td><td data-label="Pin">Anode via 220&Omega;</td><td data-label="ESP32">GPIO18</td><td data-label="Power">Cathode GND</td></tr>
       <tr><td data-label="Component">LED 4 QR (blue)</td><td data-label="Pin">Anode via 220&Omega;</td><td data-label="ESP32">GPIO4</td><td data-label="Power">Cathode GND</td></tr>
       <tr><td data-label="Component">LED Granted (green)</td><td data-label="Pin">Anode via 220&Omega;</td><td data-label="ESP32">GPIO2</td><td data-label="Power">Cathode GND</td></tr>
-      <tr><td data-label="Component">LED Denied (red)</td><td data-label="Pin">Anode via 220&Omega;</td><td data-label="ESP32">GPIO14</td><td data-label="Power">Cathode GND</td></tr>
-      <tr><td data-label="Component">Buzzer (active)</td><td data-label="Pin">I/O (via NPN)</td><td data-label="ESP32">GPIO27</td><td data-label="Power">5V, GND</td></tr>
-      <tr><td data-label="Component">Servo SG90 (gate)</td><td data-label="Pin">Signal (orange)</td><td data-label="ESP32">GPIO13</td><td data-label="Power">5V external, GND common</td></tr>
+      <tr><td data-label="Component">LED Denied (red)</td><td data-label="Pin">Anode via 220&Omega;</td><td data-label="ESP32">GPIO15</td><td data-label="Power">Cathode GND</td></tr>
+      <tr><td data-label="Component">Buzzer (active)</td><td data-label="Pin">I/O (via NPN)</td><td data-label="ESP32">GPIO5</td><td data-label="Power">5V, GND</td></tr>
+      <tr><td data-label="Component">Servo SG90 (gate)</td><td data-label="Pin">Signal (orange)</td><td data-label="ESP32">GPIO16</td><td data-label="Power">5V external, GND common</td></tr>
     </tbody>
   </table>
   <p class="muted" style="margin-bottom:0">Full wiring, power budget and troubleshooting: see <span class="mono">README.md</span>.</p>

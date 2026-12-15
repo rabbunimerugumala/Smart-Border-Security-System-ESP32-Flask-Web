@@ -82,23 +82,23 @@ const uint32_t POLL_MS      = 300;   // how often the server is polled
 
 | Function | GPIO | Direction | Why this pin |
 |---|---|---|---|
-| R307S TX → ESP RX2 | 16 | in | hardware UART2 |
-| R307S RX ← ESP TX2 | 17 | out | hardware UART2 |
+| R307S TX → ESP RX | 35 | in | UART2 RX only receives, so an input-only pin is fine |
+| R307S RX ← ESP TX | 17 | out | UART2 TX |
 | LCD SDA | 21 | I2C | default I2C pins |
 | LCD SCL | 22 | I2C | default I2C pins |
-| Keypad R1, R2, R3, R4 | 36, 39, 34, 35 | in | input-only pins are perfect for rows (they are only read) |
-| Keypad C1, C2, C3, C4 | 32, 33, 25, 26 | out (open-drain style) | same header side → straight ribbon |
+| Keypad R1, R2, R3, R4 | 32, 33, 25, 26 | in, **internal pull-up** | no external resistors needed |
+| Keypad C1, C2, C3, C4 | 27, 14, 12, 13 | out (open-drain style) | the 8 keypad pins sit side by side on the left header → straight ribbon |
 | LED 1 UID OK | 23 | out | free, safe at boot |
 | LED 2 Finger OK | 19 | out | free, safe at boot |
 | LED 3 Face OK | 18 | out | free, safe at boot |
 | LED 4 QR OK | 4 | out | free |
 | LED Granted (green) | 2 | out | strapping pin but LOW at boot is correct (LED to GND keeps it LOW) |
-| LED Denied (red) | 14 | out | outputs a short PWM at boot → harmless flicker |
-| Buzzer | 27 | out | free |
-| Servo signal | 13 | out (PWM via LEDC) | free; no longer shared with keypad |
+| LED Denied (red) | 15 | out | strapping pin; the LED keeps it LOW at boot (only silences the boot log) |
+| Buzzer | 5 | out | strapping pin, harmless here (may chirp once at boot) |
+| Servo signal | 16 | out (PWM via LEDC) | free |
 
-**Pins deliberately not used:** GPIO0, 5, 12, 15 (boot-strapping: wrong level = board won't boot or
-flash), GPIO1/3 (USB serial), GPIO6-11 (internal flash).
+**Pins not used:** GPIO0 (BOOT button), GPIO1/3 (USB serial), GPIO6-11 (internal flash); 34, 36, 39 are free.
+GPIO12 is a keypad column: it floats LOW at power-on, which the boot needs, so **don't hold a key while powering on**.
 
 ### 3.2 Program structure
 ```
@@ -135,14 +135,23 @@ The server returns:
 - `job` / `slot` are non-zero only during fingerprint enrollment.
 
 ### 3.4 Keypad scanner
-Rows are on GPIO 34/35/36/39, which are **input-only with no internal pull-ups**. The popular
-`Keypad` library calls `pinMode(row, INPUT_PULLUP)` on every scan, which these pins cannot do (it logs errors), and it drives
-columns push-pull. Two keys pressed together then short two outputs. The sketch therefore:
+Rows are on GPIO 32/33/25/26 with the ESP32's **internal pull-ups**, so the keypad needs **only its
+8 ribbon wires, no resistors**. Columns are on GPIO 27/14/12/13. The sketch scans it itself
+(no `Keypad` library, which drives columns push-pull: two keys pressed together would short two outputs):
 1. keeps all columns as **INPUT (high-impedance)**,
-2. switches **one** column to OUTPUT LOW, reads the 4 rows (LOW = pressed), and releases the column again,
+2. switches **one** column to OUTPUT LOW, waits 30 µs, reads the 4 rows (LOW = pressed), releases the column,
 3. accepts a key only after it is stable for **3 scans × 10 ms** (debounce), and reports it once per press.
 
-External **10 kΩ pull-ups from each row to 3V3** keep idle rows HIGH. They are **required**.
+**The scanning runs in its own FreeRTOS task** (every 10 ms) and puts keys in a queue. Before this,
+the keypad was only checked between Wi-Fi requests, so a quick tap during an HTTP call was lost.
+Keys pressed while the board is busy (e.g. during fingerprint enrollment) are discarded when the
+state changes, so stale digits never appear.
+
+You can type a UID whenever no check is running: idle, during the 6 s GRANTED/DENIED screen
+(the next person can start immediately), and even while the LCD says "Server offline".
+
+> ⚠️ **Old wiring (rows on GPIO 36/39/34/35) does not work without 10 kΩ resistors.** Those pins have
+> no internal pull-ups. Move the ribbon to the new pins.
 
 | Key | Action |
 |---|---|
@@ -249,6 +258,7 @@ website, the next report returns `false` and the ESP32 stops. Every wait has a t
 | `fp` | sensor found? + number of stored templates |
 | `fpclear` | **erases all fingerprints** in the sensor |
 | `key` | prints every key pressed for 10 s |
+| `keyraw` | keypad wiring check: idle row levels (must be `1111`) and the row/column of every press |
 
 Normal log lines: `[STATE] IDLE -> WAITING_FINGER`, `[KEY] 5`, `[FP] search -> slot 3, confidence 142`,
 `[ENROLL] stored in slot 3`, `[GATE] open`, `[HTTP] ... failed: connection refused`.
@@ -345,7 +355,8 @@ curl -X POST -H "X-Device-Key: BSS-DEVICE-2026" -H "Content-Type: application/js
    - LCD shows text. If not: turn the contrast pot, run `i2c`, set `LCD_ADDR`.
    - `[WIFI] connected` → Hardware page: **ESP32 controller ONLINE**.
 3. `test` → each LED, buzzer and servo work.
-4. `key` → every key prints the right character (wrong ones = row/column swapped).
+4. `keyraw` → idle rows read `1111`; then `key` → every key prints the right character
+   (wrong ones = ribbon reversed or shifted).
 5. Flash the ESP32-CAM → Hardware page: **ESP32-CAM ONLINE** within 10 s.
 6. Starting with a new database? Type `fpclear` once.
 7. Enroll a person on the website, then do a full crossing.
@@ -360,8 +371,10 @@ curl -X POST -H "X-Device-Key: BSS-DEVICE-2026" -H "Content-Type: application/js
 | Upload: ESP32-CAM | GPIO0 must be on GND during upload, then removed |
 | Boot loop / brown-out detector | weak USB/supply. Use 5V 2A; servo not on the ESP32 3V3 |
 | LCD shows blocks only | contrast pot; wrong address |
-| Ghost / random keys | missing 10 kΩ row pull-ups |
-| A whole keypad row/column dead | that wire / pin; test with `key` |
+| No keys work at all | ribbon on wrong pins; run `keyraw`: rows must read `1111` when idle |
+| Keys give the wrong digit | ribbon reversed (some keypads are C4..C1 R4..R1): flip the 8 wires or swap `ROW_PINS`/`COL_PINS` |
+| A whole keypad row/column dead | that wire / pin; `keyraw` shows which R/C never appears |
+| Board won't boot while a key is held | GPIO12 is a boot pin; release keys at power-on |
 | Fingerprint always "Not matched" | finger was never enrolled in **this** sensor; re-enroll from website |
 | `Server offline` on LCD | IP wrong, firewall, different network, app.py not running |
 | HTTP 403 | `DEVICE_KEY` mismatch |

@@ -44,16 +44,22 @@ Before storing, we search the sensor to make sure that finger is not already enr
 **Q8. How does the keypad work?**
 A 4×4 matrix: 4 row wires and 4 column wires, a key connects one row to one column. The firmware pulls
 one column LOW at a time and reads the 4 rows. A LOW row means that key is pressed. 8 pins give 16 keys.
-Debounced by requiring 3 identical scans 10 ms apart.
+Debounced by requiring 3 identical scans 10 ms apart. Scanning runs in its own FreeRTOS task, so
+no key press is lost while the main loop waits for a Wi-Fi/HTTP reply.
 
-**Q9. Why 10 kΩ resistors on the keypad rows?**
-Rows use GPIO 34/35/36/39, which are input-only and have no internal pull-ups. Without external
-pull-ups the inputs float and random keys appear. We used them to free other pins for 6 LEDs, the
-buzzer and the servo without any pin conflict.
+**Q9. Why are there no pull-up resistors on the keypad?**
+The rows are on GPIO 32/33/25/26 and the firmware enables the ESP32's internal pull-ups (~45 kΩ).
+An idle row reads HIGH, and a pressed key pulls it LOW through the active column. We first put the rows
+on GPIO 34/35/36/39, but those are input-only pins without internal pull-ups. The inputs floated and
+the keypad did not work, so we moved the rows and gave the fingerprint sensor's RX line (an
+input) the input-only GPIO35.
 
 **Q10. Which pins did you avoid and why?**
 GPIO 0, 2, 5, 12, 15 are boot-strapping pins (their level at reset selects boot mode / flash voltage).
-We avoided 0, 5, 12, 15 and used GPIO2 only for an LED, which keeps it LOW (correct) at boot.
+GPIO0 (BOOT button) is unused. The others are used only where the boot level stays correct: GPIO2 and
+GPIO15 drive LEDs (pulled LOW), GPIO5 drives the buzzer transistor, and GPIO12 is a keypad column
+that floats LOW at power-on (so don't hold a key while switching on). GPIO1/3 (USB serial) and
+6-11 (internal flash) are never used.
 GPIO 1/3 are USB serial, 6-11 are connected to internal flash.
 
 **Q11. How is the LCD connected with only 2 wires?**
@@ -158,11 +164,13 @@ score. Exportable as CSV. Blocking a person takes effect immediately.
 - Unit/flow test with Flask's test client: enrollment, correct flow → GRANTED, wrong finger retries,
   forged QR, invalid/blocked/incomplete UIDs, bad device key.
 - Built-in **simulator** to test the software without hardware.
-- Firmware self-tests over Serial (`test`, `i2c`, `fp`, `key`, `status`).
+- Firmware self-tests over Serial (`test`, `i2c`, `fp`, `key`, `keyraw`, `status`).
 - Website checked at desktop and 390 px phone width (no horizontal scrolling).
 
 **Q32. Challenges faced?**
-GPIO conflicts (servo and keypad on the same pin) solved with input-only pins + pull-ups.
+GPIO conflicts (servo and keypad on the same pin) and a dead keypad (rows on input-only pins without
+pull-ups) were solved with a new pin map using internal pull-ups. Lost key presses during Wi-Fi
+requests were solved with a dedicated keypad task.
 Brown-out resets from the servo were solved with a separate rail and capacitors. ESP32-CAM QR decoding
 reliability was improved with QVGA, contrast/sharpness tuning, the correct flip/mirror per sensor and
 Version-1 alphanumeric QR codes. Blocking firmware loops were replaced with timeouts.

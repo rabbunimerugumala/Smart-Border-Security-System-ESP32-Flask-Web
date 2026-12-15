@@ -120,6 +120,8 @@ def do_uid(uid, source):
     uid = re.sub(r"\D", "", str(uid or ""))
     with gate.lock:
         gate.tick()
+        if gate.step in ("GRANTED", "DENIED"):     # next person types during result screen
+            gate.reset()
         if gate.step != "IDLE":
             return False, "Busy, wait", 409
         gate.log_event(source, f"UID entered: {uid or '(empty)'}")

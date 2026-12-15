@@ -13,6 +13,7 @@
 | Document | What's inside |
 |---|---|
 | **README.md** (this file) | Overview, features, workflows, connections summary, setup, usage, troubleshooting |
+| **[CONNECTIONS.md](CONNECTIONS.md)** | ⭐ **Final wiring: every wire in one table**, board header view, keypad (no resistors), parts, wiring checks |
 | [docs/SYSTEM_DESIGN.md](docs/SYSTEM_DESIGN.md) | Architecture, sequence and state diagrams, database, face algorithm, security design |
 | [docs/HARDWARE_CONNECTIONS.md](docs/HARDWARE_CONNECTIONS.md) | Parts list, pinout diagram, every wire, power design, assembly + test order |
 | [firmware/README.md](firmware/README.md) | Both ESP32 sketches explained, libraries, upload, LCD/LED/buzzer meanings, serial debug |
@@ -129,7 +130,6 @@ Details: [docs/SYSTEM_DESIGN.md](docs/SYSTEM_DESIGN.md).
 | LEDs: 4 stage + 1 green + 1 red, 6 × 220 Ω | 6 | progress / result |
 | Active buzzer + BC547 + 1 kΩ | 1 | audio feedback |
 | SG90 servo | 1 | gate barrier |
-| 10 kΩ resistors | 4 | keypad row pull-ups (**required**) |
 | 470 µF + 100 µF capacitors | 2 | servo / CAM supply |
 | 5V 2A adapter(s) + MB102 | 1-2 | power |
 | Laptop with webcam | 1 | server + face check |
@@ -138,29 +138,31 @@ Details: [docs/SYSTEM_DESIGN.md](docs/SYSTEM_DESIGN.md).
 
 | Component | Pin | → ESP32 | Power |
 |---|---|---|---|
-| **R307S** | TX / RX | **GPIO16 (RX2) / GPIO17 (TX2)** | 5V, GND |
+| **R307S** | TX / RX | **GPIO35 (ESP RX) / GPIO17 (ESP TX)** | 5V, GND |
 | **LCD I2C** | SDA / SCL | **GPIO21 / GPIO22** | 5V, GND |
-| **Keypad rows** | R1 R2 R3 R4 | **GPIO36 (VP), 39 (VN), 34, 35** + 10 kΩ each to **3V3** | – |
-| **Keypad cols** | C1 C2 C3 C4 | **GPIO32, 33, 25, 26** | – |
+| **Keypad rows** | R1 R2 R3 R4 (ribbon 1-4) | **GPIO32, 33, 25, 26** (internal pull-ups, no resistors) | – |
+| **Keypad cols** | C1 C2 C3 C4 (ribbon 5-8) | **GPIO27, 14, 12, 13** | – |
 | **LED 1 UID** | anode via 220 Ω | **GPIO23** | cathode GND |
 | **LED 2 Finger** | anode via 220 Ω | **GPIO19** | cathode GND |
 | **LED 3 Face** | anode via 220 Ω | **GPIO18** | cathode GND |
 | **LED 4 QR** | anode via 220 Ω | **GPIO4** | cathode GND |
 | **LED Green** | anode via 220 Ω | **GPIO2** | cathode GND |
-| **LED Red** | anode via 220 Ω | **GPIO14** | cathode GND |
-| **Buzzer** | via NPN (1 kΩ base) | **GPIO27** | 5V |
-| **Servo SG90** | signal (orange) | **GPIO13** | 5V rail + 470 µF, GND |
+| **LED Red** | anode via 220 Ω | **GPIO15** | cathode GND |
+| **Buzzer** | via NPN (1 kΩ base) | **GPIO5** | 5V |
+| **Servo SG90** | signal (orange) | **GPIO16** | 5V rail + 470 µF, GND |
 
 **ESP32-CAM:** 5V (own 2A supply + 100 µF) and GND (common). Everything else is on-board.
 
-Unused on purpose: GPIO 0, 5, 12, 15 (boot-strapping), 1/3 (USB serial), 6-11 (flash).
+The 8 keypad wires go to 8 neighbouring pins on the left header (D32 → D13), so the ribbon plugs straight in.
+Free: GPIO 34, 36, 39. Not used: GPIO 0 (boot button), 1/3 (USB serial), 6-11 (flash).
+Don't hold a keypad key while powering on (GPIO12 is a boot pin).
 
 ### 5.3 Power
 ```
 5V 2A ─► MB102 ─► 5V rail ─┬─ ESP32 VIN ─┬─ R307S ─┬─ LCD ─┬─ Buzzer ─┬─ Servo (+470 µF)
                                                                      
 5V 2A ─► ESP32-CAM 5V (+100 µF)
-ALL GROUNDS COMMON · ESP32 3V3 only for the 4 keypad pull-ups
+ALL GROUNDS COMMON
 ```
 Main rail ≈ 0.3 A typical, ~1.2 A peak (servo start).
 Full wiring diagrams, assembly order and per-component tests: [docs/HARDWARE_CONNECTIONS.md](docs/HARDWARE_CONNECTIONS.md).
@@ -313,7 +315,7 @@ border_security_system/
 | LCD `Server offline` | app.py running? correct `SERVER_URL`/IP? firewall? same Wi-Fi? |
 | LCD blank | contrast pot; serial `i2c`; `LCD_ADDR` 0x3F |
 | `Fingerprint NOT FOUND` | swap TX/RX; 5V; common GND |
-| Random keys | missing 10 kΩ row pull-ups |
+| Keys not working / wrong keys | keypad ribbon on GPIO 32,33,25,26,27,14,12,13 in that order; serial `keyraw` shows rows/columns |
 | ESP32 resets when gate moves | servo on 5V rail + 470 µF, common ground |
 | ESP32-CAM camera init failed | 5V 2A supply, ribbon cable, PSRAM enabled |
 | QR not read | 10-20 cm, flat, steady, good light; only accepted at step 4 |

@@ -47,10 +47,10 @@ const int      SERVO_OPEN   = 90;
 const uint32_t GATE_OPEN_MS = 5000;
 const uint32_t POLL_MS      = 300;
 
-// ===================== 2. PINS (conflict-free) =====================
-// R307S fingerprint (UART2)
-#define PIN_FP_RX   16   // ESP32 RX2  <-  R307S TX
-#define PIN_FP_TX   17   // ESP32 TX2  ->  R307S RX
+// ===================== 2. PINS (conflict-free, no extra resistors) =====================
+// R307S fingerprint (UART2). RX only receives, so it uses an input-only pin.
+#define PIN_FP_RX   35   // ESP32 RX  <-  R307S TX
+#define PIN_FP_TX   17   // ESP32 TX  ->  R307S RX
 // 16x2 LCD with PCF8574 I2C backpack
 #define PIN_SDA     21
 #define PIN_SCL     22
@@ -60,13 +60,14 @@ const uint32_t POLL_MS      = 300;
 #define LED_FACE    18   // stage 3 done
 #define LED_QR       4   // stage 4 done
 #define LED_GRANTED  2   // green (also the on-board blue LED)
-#define LED_DENIED  14   // red
+#define LED_DENIED  15   // red
 // Outputs
-#define PIN_BUZZER  27   // active buzzer (through NPN transistor)
-#define PIN_SERVO   13   // SG90 signal
-// 4x4 keypad. Rows are on INPUT-ONLY pins -> each needs a 10k pull-up to 3V3.
-const uint8_t ROW_PINS[4] = {36, 39, 34, 35};   // R1..R4  (36 = VP, 39 = VN)
-const uint8_t COL_PINS[4] = {32, 33, 25, 26};   // C1..C4
+#define PIN_BUZZER   5   // active buzzer (through NPN transistor)
+#define PIN_SERVO   16   // SG90 signal
+// 4x4 keypad: 8 wires in a row on the LEFT header (D32 ... D13), no resistors needed.
+// Rows use the ESP32's internal pull-ups. Do not hold a key while powering on.
+const uint8_t ROW_PINS[4] = {32, 33, 25, 26};   // keypad pins 1-4 = R1..R4
+const uint8_t COL_PINS[4] = {27, 14, 12, 13};   // keypad pins 5-8 = C1..C4
 const char KEYMAP[4][4] = {
   {'1', '2', '3', 'A'},
   {'4', '5', '6', 'B'},
@@ -131,12 +132,22 @@ void setStageLeds(const String& s) {
   digitalWrite(LED_DENIED,  s == "DENIED");
 }
 
-// ===================== 5. KEYPAD (own scanner, debounced) =====================
+// ===================== 5. KEYPAD (own scanner, debounced, background task) =====================
+// The keypad is scanned every 10 ms by its own FreeRTOS task, so key presses are never
+// lost while the main loop waits for Wi-Fi / HTTP. Pressed keys go into a queue.
+QueueHandle_t keyQueue;
+TaskHandle_t  keypadTaskHandle = NULL;
+
+void keypadPinsInit() {
+  for (int r = 0; r < 4; r++) pinMode(ROW_PINS[r], INPUT_PULLUP);   // internal pull-ups
+  for (int c = 0; c < 4; c++) pinMode(COL_PINS[c], INPUT);          // columns idle = floating
+}
+
 char scanKeypadRaw() {
   for (int c = 0; c < 4; c++) {
     pinMode(COL_PINS[c], OUTPUT);            // drive one column LOW, others float
     digitalWrite(COL_PINS[c], LOW);
-    delayMicroseconds(10);
+    delayMicroseconds(30);                   // let the line settle (internal pull-ups are weak)
     for (int r = 0; r < 4; r++) {
       if (digitalRead(ROW_PINS[r]) == LOW) {
         pinMode(COL_PINS[c], INPUT);
@@ -148,19 +159,25 @@ char scanKeypadRaw() {
   return 0;
 }
 
-char readKey() {   // returns a key once per press, 0 otherwise
-  static char lastRaw = 0, stable = 0;
-  static uint8_t same = 0;
-  static uint32_t lastScan = 0;
-  if (millis() - lastScan < 10) return 0;
-  lastScan = millis();
-  char raw = scanKeypadRaw();
-  if (raw == lastRaw) { if (same < 255) same++; } else { lastRaw = raw; same = 0; }
-  if (same == 3 && raw != stable) {       // stable for ~30 ms
-    stable = raw;
-    return raw;
+void keypadTask(void*) {
+  char lastRaw = 0, stable = 0;
+  uint8_t same = 0;
+  for (;;) {
+    char raw = scanKeypadRaw();
+    if (raw == lastRaw) { if (same < 255) same++; } else { lastRaw = raw; same = 0; }
+    if (same == 3 && raw != stable) {       // stable for ~30 ms = real press / release
+      // Send a key only on a fresh press (all keys were released before), so a
+      // flickering contact or two touching wires can never repeat keys while held.
+      if (raw && stable == 0) xQueueSend(keyQueue, &raw, 0);
+      stable = raw;
+    }
+    vTaskDelay(pdMS_TO_TICKS(10));
   }
-  return 0;
+}
+
+char readKey() {   // next pressed key from the queue, 0 if none
+  char k = 0;
+  return xQueueReceive(keyQueue, &k, 0) == pdTRUE ? k : 0;
 }
 
 // ===================== 6. HTTP =====================
@@ -203,6 +220,12 @@ void openGate() {
   Serial.println("[GATE] open");
 }
 
+// UID typing is allowed whenever no check is running: idle, result screen, or before
+// the first server reply. (The server starts a new check even during the result screen.)
+bool canType() {
+  return !step.startsWith("WAITING_") && step != "ENROLL";
+}
+
 void onStateChange(const String& newStep, long newSeq) {
   String prev = step;
   step = newStep;
@@ -211,7 +234,8 @@ void onStateChange(const String& newStep, long newSeq) {
     tempUntil = 0;                      // new step overrides temporary messages
     setStageLeds(step);
     Serial.printf("[STATE] %s -> %s\n", prev.c_str(), step.c_str());
-    if (step != "IDLE") typed = "";
+    if (!canType()) typed = "";         // a check / enrollment started: drop half-typed UID
+    xQueueReset(keyQueue);              // ignore keys pressed while the board was busy
     if (step == "GRANTED") { openGate(); beepPattern(2, 120, 120); }
     else if (step == "DENIED") beepPattern(3, 250, 150);
     else if (step == "WAITING_FINGER") beep(60);
@@ -220,9 +244,9 @@ void onStateChange(const String& newStep, long newSeq) {
 
 void render() {
   if (millis() < tempUntil) return;
+  if (canType() && typed.length() > 0) { lcdShow("Enter UID + #", "UID: " + typed + "_"); return; }
   if (WiFi.status() != WL_CONNECTED) { lcdShow("WiFi lost", "Reconnecting..."); return; }
   if (!serverOk) { lcdShow("Server offline", "Check laptop/IP"); return; }
-  if (step == "IDLE" && typed.length() > 0) { lcdShow("Enter UID + #", "UID: " + typed + "_"); return; }
   lcdShow(srvL1, srvL2);
 }
 
@@ -379,7 +403,7 @@ void handleKey(char k) {
     typed = "";
     return;
   }
-  if (step != "IDLE") return;                      // typing only when idle
+  if (!canType()) return;                          // a check is running: only D works
   if (k >= '0' && k <= '9') { if (typed.length() < UID_LENGTH) typed += k; }
   else if (k == '*') { if (typed.length()) typed.remove(typed.length() - 1); }
   else if (k == 'C') { typed = ""; }
@@ -404,7 +428,7 @@ void handleSerial() {
   String cmd = Serial.readStringUntil('\n');
   cmd.trim(); cmd.toLowerCase();
   if (cmd == "help") {
-    Serial.println("Commands: status | test | i2c | fp | fpclear | key");
+    Serial.println("Commands: status | test | i2c | fp | fpclear | key | keyraw");
   } else if (cmd == "status") {
     Serial.printf("WiFi %s  IP %s  RSSI %d  server %s  step %s  fp %s\n",
                   WiFi.status() == WL_CONNECTED ? "OK" : "DOWN", WiFi.localIP().toString().c_str(),
@@ -425,7 +449,27 @@ void handleSerial() {
   } else if (cmd == "key") {
     Serial.println("Press keys for 10 s...");
     uint32_t t = millis();
-    while (millis() - t < 10000) { char k = readKey(); if (k) Serial.printf("  key %c\n", k); }
+    while (millis() - t < 10000) { char k = readKey(); if (k) Serial.printf("  key %c\n", k); delay(5); }
+  } else if (cmd == "keyraw") {
+    // Wiring check: with no key pressed every row must read 1 (pulled up).
+    Serial.print("Row levels R1..R4 (no key pressed, expect 1111): ");
+    for (int r = 0; r < 4; r++) Serial.print(digitalRead(ROW_PINS[r]));
+    Serial.println();
+    Serial.println("Now press each key - prints row/column for 10 s...");
+    vTaskSuspend(keypadTaskHandle);       // stop the normal scanner during the test
+    uint32_t t = millis();
+    while (millis() - t < 10000) {
+      for (int c = 0; c < 4; c++) {
+        pinMode(COL_PINS[c], OUTPUT); digitalWrite(COL_PINS[c], LOW); delayMicroseconds(30);
+        for (int r = 0; r < 4; r++)
+          if (digitalRead(ROW_PINS[r]) == LOW)
+            Serial.printf("  R%d (GPIO%d) + C%d (GPIO%d) -> '%c'\n", r + 1, ROW_PINS[r],
+                          c + 1, COL_PINS[c], KEYMAP[r][c]);
+        pinMode(COL_PINS[c], INPUT);
+      }
+      delay(150);
+    }
+    vTaskResume(keypadTaskHandle);
   } else if (cmd.length()) {
     Serial.println("Unknown command. Type help");
   }
@@ -456,8 +500,9 @@ void setup() {
 
   const int outs[] = {LED_UID, LED_FINGER, LED_FACE, LED_QR, LED_GRANTED, LED_DENIED, PIN_BUZZER};
   for (int pin : outs) { pinMode(pin, OUTPUT); digitalWrite(pin, LOW); }
-  for (int r = 0; r < 4; r++) pinMode(ROW_PINS[r], INPUT);   // external 10k pull-ups
-  for (int c = 0; c < 4; c++) pinMode(COL_PINS[c], INPUT);
+  keypadPinsInit();
+  keyQueue = xQueueCreate(16, sizeof(char));
+  xTaskCreatePinnedToCore(keypadTask, "keypad", 2048, NULL, 2, &keypadTaskHandle, 1);
 
   Wire.begin(PIN_SDA, PIN_SCL);
   lcd.init();
@@ -468,8 +513,10 @@ void setup() {
   gateServo.attach(PIN_SERVO, 500, 2400);
   gateServo.write(SERVO_CLOSED);
 
-  fpSerial.begin(57600, SERIAL_8N1, PIN_FP_RX, PIN_FP_TX);
+  // finger.begin() re-opens the UART with default pins on some ESP32 cores,
+  // so our pins are applied after it.
   finger.begin(57600);
+  fpSerial.begin(57600, SERIAL_8N1, PIN_FP_RX, PIN_FP_TX);
   delay(100);
   fpOk = finger.verifyPassword();
   Serial.println(fpOk ? "[FP] R307S detected" : "[FP] R307S NOT detected - check wiring/5V");

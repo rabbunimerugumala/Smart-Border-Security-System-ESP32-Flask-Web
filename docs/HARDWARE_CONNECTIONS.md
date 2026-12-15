@@ -25,42 +25,41 @@ per-component wiring, power design, assembly order, and how to test each part.
 | 8 | 5 mm LED green | 1 | ACCESS GRANTED |
 | 9 | 5 mm LED red | 1 | ACCESS DENIED |
 | 10 | Resistor 220 Ω | 6 | LED current limiting |
-| 11 | Resistor 10 kΩ | 4 | keypad row pull-ups |
-| 12 | Resistor 1 kΩ | 1 | transistor base |
-| 13 | NPN transistor BC547 / 2N2222 | 1 | buzzer driver |
-| 14 | Active buzzer 5V | 1 | (or 3-pin buzzer module) |
-| 15 | SG90 micro servo | 1 | gate barrier arm |
-| 16 | Capacitor 470 µF 16V | 1 | servo supply |
-| 17 | Capacitor 100 µF 16V | 1 | ESP32-CAM supply |
-| 18 | MB102 breadboard power module | 1 | 5V rail from adapter |
-| 19 | 5V 2A DC adapter | 1 (2 recommended) | one for main side, one for ESP32-CAM |
-| 20 | Breadboards (830 pt), jumper wires | – | M-M, M-F |
-| 21 | Laptop with webcam | 1 | runs the server + face check |
+| 11 | Resistor 1 kΩ | 1 | transistor base |
+| 12 | NPN transistor BC547 / 2N2222 | 1 | buzzer driver |
+| 13 | Active buzzer 5V | 1 | (or 3-pin buzzer module) |
+| 14 | SG90 micro servo | 1 | gate barrier arm |
+| 15 | Capacitor 470 µF 16V | 1 | servo supply |
+| 16 | Capacitor 100 µF 16V | 1 | ESP32-CAM supply |
+| 17 | MB102 breadboard power module | 1 | 5V rail from adapter |
+| 18 | 5V 2A DC adapter | 1 (2 recommended) | one for main side, one for ESP32-CAM |
+| 19 | Breadboards (830 pt), jumper wires | – | M-M, M-F |
+| 20 | Laptop with webcam | 1 | runs the server + face check |
 
 ---
 
 ## 2. ESP32 DevKit V1 (30-pin) pinout with this project's use
 
 ```
-                        ┌───────────────────────┐
-                        │      ESP32 DevKit V1   │
-                        │     (antenna on top)   │
-               EN  [ 1] │                       │ [30] GPIO23 ── LED1 UID (220Ω)
-   KEY R1 ─── GPIO36/VP[ 2] │                   │ [29] GPIO22 ── LCD SCL
-   KEY R2 ─── GPIO39/VN[ 3] │                   │ [28] GPIO1  TX0 (USB, don't use)
-   KEY R3 ───   GPIO34 [ 4] │                   │ [27] GPIO3  RX0 (USB, don't use)
-   KEY R4 ───   GPIO35 [ 5] │                   │ [26] GPIO21 ── LCD SDA
-   KEY C1 ───   GPIO32 [ 6] │                   │ [25] GPIO19 ── LED2 FINGER (220Ω)
-   KEY C2 ───   GPIO33 [ 7] │                   │ [24] GPIO18 ── LED3 FACE (220Ω)
-   KEY C3 ───   GPIO25 [ 8] │                   │ [23] GPIO5  (strapping, unused)
-   KEY C4 ───   GPIO26 [ 9] │                   │ [22] GPIO17 TX2 ── R307S RX
-   BUZZER ───   GPIO27 [10] │                   │ [21] GPIO16 RX2 ── R307S TX
- LED RED  ───   GPIO14 [11] │                   │ [20] GPIO4  ── LED4 QR (220Ω)
- (unused)       GPIO12 [12] │                   │ [19] GPIO2  ── LED GREEN (220Ω)
-   SERVO  ───   GPIO13 [13] │                   │ [18] GPIO15 (strapping, unused)
-                  GND  [14] │                   │ [17] GND
-   5V rail ───    VIN  [15] │      [ USB ]      │ [16] 3V3 ── keypad pull-ups
-                        └───────────────────────┘
+                         ┌───────────────────────┐
+                         │     ESP32 DevKit V1   │
+                         │    (antenna on top)   │
+                 EN [ 1] │                       │ [30] GPIO23 ── LED1 UID (220Ω)
+      (free) GPIO36 [ 2] │                       │ [29] GPIO22 ── LCD SCL
+      (free) GPIO39 [ 3] │                       │ [28] GPIO1  TX0 (USB, don't use)
+      (free) GPIO34 [ 4] │                       │ [27] GPIO3  RX0 (USB, don't use)
+ R307S TX ── GPIO35 [ 5] │                       │ [26] GPIO21 ── LCD SDA
+ KEY pin1 R1 GPIO32 [ 6] │                       │ [25] GPIO19 ── LED2 FINGER (220Ω)
+ KEY pin2 R2 GPIO33 [ 7] │                       │ [24] GPIO18 ── LED3 FACE (220Ω)
+ KEY pin3 R3 GPIO25 [ 8] │                       │ [23] GPIO5  ── BUZZER (via NPN)
+ KEY pin4 R4 GPIO26 [ 9] │                       │ [22] GPIO17 ── R307S RX
+ KEY pin5 C1 GPIO27 [10] │                       │ [21] GPIO16 ── SERVO signal
+ KEY pin6 C2 GPIO14 [11] │                       │ [20] GPIO4  ── LED4 QR (220Ω)
+ KEY pin7 C3 GPIO12 [12] │                       │ [19] GPIO2  ── LED GREEN (220Ω)
+ KEY pin8 C4 GPIO13 [13] │                       │ [18] GPIO15 ── LED RED (220Ω)
+                GND [14] │                       │ [17] GND
+     5V rail ── VIN [15] │        [ USB ]        │ [16] 3V3
+                         └───────────────────────┘
 ```
 *Pin order is for the common 30-pin DOIT board. Always confirm with the labels printed on your board.*
 
@@ -68,19 +67,22 @@ per-component wiring, power design, assembly order, and how to test each part.
 
 | GPIO | Used for | | GPIO | Used for |
 |---|---|---|---|---|
-| 2 | LED green (granted) | | 22 | LCD SCL |
-| 4 | LED 4 QR | | 23 | LED 1 UID |
-| 13 | Servo signal | | 25 | Keypad C3 |
-| 14 | LED red (denied) | | 26 | Keypad C4 |
-| 16 | R307S TX → RX2 | | 27 | Buzzer |
-| 17 | R307S RX ← TX2 | | 32 | Keypad C1 |
-| 18 | LED 3 Face | | 33 | Keypad C2 |
-| 19 | LED 2 Finger | | 34 | Keypad R3 (+10k) |
-| 21 | LCD SDA | | 35 | Keypad R4 (+10k) |
-| | | | 36 / 39 | Keypad R1 / R2 (+10k) |
+| 2 | LED green (granted) | | 18 | LED 3 Face |
+| 4 | LED 4 QR | | 19 | LED 2 Finger |
+| 5 | Buzzer | | 21 | LCD SDA |
+| 12 | Keypad C3 (pin 7) | | 22 | LCD SCL |
+| 13 | Keypad C4 (pin 8) | | 23 | LED 1 UID |
+| 14 | Keypad C2 (pin 6) | | 25 | Keypad R3 (pin 3) |
+| 15 | LED red (denied) | | 26 | Keypad R4 (pin 4) |
+| 16 | Servo signal | | 27 | Keypad C1 (pin 5) |
+| 17 | R307S RX ← ESP TX | | 32 | Keypad R1 (pin 1) |
+| 35 | R307S TX → ESP RX | | 33 | Keypad R2 (pin 2) |
 
-**Free / avoided:** 0, 5, 12, 15 (boot-strapping), 1, 3 (USB serial), 6-11 (flash).
-**Total used: 20 GPIOs, zero conflicts.** (The old design used GPIO13 for both the servo and a keypad row.)
+**Free:** 34, 36, 39 (input-only). **Not used:** 0 (BOOT button), 1, 3 (USB serial), 6-11 (flash).
+**Total used: 20 GPIOs, zero conflicts, no extra resistors.** Keypad rows use the ESP32's internal pull-ups.
+
+**Boot pins used safely:** GPIO2, 15 (LEDs keep them LOW), GPIO5 (buzzer driver), GPIO12 (keypad
+column, floats LOW at power-on as required). **Don't hold a keypad key while switching on.**
 
 ---
 
@@ -92,7 +94,7 @@ per-component wiring, power design, assembly order, and how to test each part.
 |---|---|---|
 | 1 VCC | red | **5V rail** (supply range 4.2-6 V) |
 | 2 GND | black | GND |
-| 3 TXD | yellow | **GPIO16** (ESP32 RX2) |
+| 3 TXD | yellow | **GPIO35** (ESP32 RX, input-only pin) |
 | 4 RXD | white / green | **GPIO17** (ESP32 TX2) |
 | 5 Touch (WAKEUP) | blue | not connected |
 | 6 3.3VT (touch power) | | not connected |
@@ -122,21 +124,17 @@ Hold the keypad face up. The 8 ribbon pins, left to right, are usually **R1 R2 R
 ```
   Keypad pin:   1     2     3     4     5     6     7     8
   Signal:      R1    R2    R3    R4    C1    C2    C3    C4
-  ESP32 GPIO:  36    39    34    35    32    33    25    26
-               (VP)  (VN)
-                │     │     │     │
-  3V3 ─[10k]────┤     │     │     │       ← one 10 kΩ per row pin
-  3V3 ─[10k]──────────┤     │     │
-  3V3 ─[10k]────────────────┤     │
-  3V3 ─[10k]──────────────────────┤
+  ESP32 GPIO:  32    33    25    26    27    14    12    13
 ```
-- GPIO 34, 35, 36, 39 are **input-only** and have **no internal pull-up**. The 4 resistors
-  are **mandatory**. Without them, random keys appear.
-- Pull-ups go to **3V3**, not 5V.
-- On the 30-pin board these 8 GPIOs sit next to each other on the left header, so the ribbon
-  goes straight across.
-- Test with serial command `key`. If keys come out wrong, the row/column order of your keypad differs.
-  Swap wires or edit `ROW_PINS` / `COL_PINS`.
+- **Only the 8 wires. No resistors.** The firmware turns on the ESP32's internal pull-ups on the rows.
+- These 8 GPIOs sit side by side on the left header (D32, D33, D25, D26, D27, D14, D12, D13),
+  so the ribbon plugs straight in.
+- **Don't press a key while powering on.** GPIO12 is a boot pin.
+- Test with serial command `keyraw`: idle rows must read `1111`, and every key press prints its row
+  and column. If keys come out wrong, your keypad's ribbon order differs (some are C4..C1 R4..R1).
+  Flip the connector or edit `ROW_PINS` / `COL_PINS`.
+- **Old wiring warning:** the earlier design used GPIO 36/39/34/35 for the rows. Those pins have no
+  internal pull-ups, so the keypad does **not** work there without four 10 kΩ resistors. Use the new pins.
 
 ```
 Key layout          Function in this project
@@ -156,21 +154,21 @@ Each LED: `GPIO ──[220 Ω]──►|── GND` (long leg = anode toward the
 | L3 Face | blue/yellow | 18 | face matched |
 | L4 QR | blue/yellow | 4 | QR verified |
 | Granted | green | 2 | ACCESS GRANTED (on-board blue LED also lights) |
-| Denied | red | 14 | ACCESS DENIED; slow blink = server offline |
+| Denied | red | 15 | ACCESS DENIED; slow blink = server offline |
 
 Current per LED at 3.3V with 220 Ω ≈ (3.3 − 2.0) / 220 ≈ **6 mA** (safe; ESP32 GPIO max ~20-40 mA).
 
 ### 3.5 Buzzer
 **Option A: bare 5V active buzzer + transistor (recommended):**
 ```
-GPIO27 ──[1 kΩ]── Base   (BC547: flat side facing you → C B E)
+GPIO5  ──[1 kΩ]── Base   (BC547: flat side facing you → C B E)
                   Collector ── Buzzer (−)
                   Emitter ──── GND
 5V ──────────────────────────── Buzzer (+)
 ```
 The transistor lets the 3.3V GPIO switch the 5V/30 mA buzzer at full volume.
 
-**Option B: 3-pin buzzer module (VCC, I/O, GND):** VCC → 5V, GND → GND, I/O → GPIO27.
+**Option B: 3-pin buzzer module (VCC, I/O, GND):** VCC → 5V, GND → GND, I/O → GPIO5.
 (For a module with a *low-level trigger*, invert `beep()` in the sketch.)
 
 Use an **active** buzzer (it has an internal oscillator and beeps on DC). A passive buzzer will only click.
@@ -181,7 +179,7 @@ Use an **active** buzzer (it has an internal oscillator and beeps on DC). A pass
 |---|---|
 | Brown | GND |
 | Red | **5V rail** (NOT ESP32 3V3/VIN pin) |
-| Orange | **GPIO13** |
+| Orange | **GPIO16** |
 
 - Put a **470 µF capacitor** across 5V-GND close to the servo (long leg to +5V).
   Servo start-up current (up to ~700 mA) otherwise causes ESP32 brown-out resets.
@@ -229,7 +227,6 @@ With the **ESP32-CAM-MB** board, just plug it on and use USB.
                                                                              │
  [5V 2A adapter #2] ──► ESP32-CAM 5V (+100 µF) ── GND ───────────────────────┘ (common ground)
 
- ESP32 3V3 pin ──► only the four 10 kΩ keypad pull-ups
 ```
 During development the DevKit can be powered from the laptop USB, **but** the servo must still be
 on the external 5V rail, with the grounds joined.
@@ -270,21 +267,20 @@ causes resets, feed the servo directly from the adapter's 5V (bypassing the MB10
 | + rail | ESP32 VIN | red |
 | − rail | ESP32 GND | black |
 | + rail / − rail | R307S VCC / GND | red / black |
-| R307S TX | ESP32 GPIO16 | yellow |
+| R307S TX | ESP32 GPIO35 | yellow |
 | R307S RX | ESP32 GPIO17 | white |
 | + rail / − rail | LCD VCC / GND | red / black |
 | LCD SDA / SCL | GPIO21 / GPIO22 | blue / green |
-| Keypad 1-4 (R1-R4) | GPIO36, 39, 34, 35 | ribbon |
-| Keypad 5-8 (C1-C4) | GPIO32, 33, 25, 26 | ribbon |
-| ESP32 3V3 | 4 × 10 kΩ → GPIO36, 39, 34, 35 | orange |
+| Keypad 1-4 (R1-R4) | GPIO32, 33, 25, 26 | ribbon |
+| Keypad 5-8 (C1-C4) | GPIO27, 14, 12, 13 | ribbon |
 | GPIO23/19/18/4 | 220 Ω → LED1-4 anode | |
-| GPIO2 / GPIO14 | 220 Ω → green / red anode | |
+| GPIO2 / GPIO15 | 220 Ω → green / red anode | |
 | all LED cathodes | − rail | black |
-| GPIO27 | 1 kΩ → BC547 base | |
+| GPIO5 | 1 kΩ → BC547 base | |
 | BC547 collector / emitter | buzzer − / − rail | |
 | + rail | buzzer + | red |
 | + rail / − rail | servo red / brown (+470 µF) | |
-| GPIO13 | servo orange | orange |
+| GPIO16 | servo orange | orange |
 | Adapter #2 5V / GND | ESP32-CAM 5V / GND (+100 µF) | |
 | ESP32-CAM GND | − rail | black (**common ground**) |
 
@@ -299,7 +295,7 @@ causes resets, feed the servo directly from the adapter's 5V (bypassing the MB10
 | 3 | 6 LEDs + resistors | `test` | each LED lights in order |
 | 4 | Buzzer + transistor | `test` | beep |
 | 5 | Servo + 5V rail + 470 µF | `test` | arm swings open/closed, no reset |
-| 6 | Keypad + 4 pull-ups | `key` | each key prints correctly |
+| 6 | Keypad (8 wires, no resistors) | `keyraw` | rows `1111`, each key prints its row/column |
 | 7 | R307S | `fp` | `Sensor OK, N templates stored` |
 | 8 | ESP32-CAM | own Serial Monitor | `Ready...`, website Hardware page: ONLINE |
 | 9 | Full system | website enroll + checkpoint | ACCESS GRANTED |
@@ -310,7 +306,7 @@ causes resets, feed the servo directly from the adapter's 5V (bypassing the MB10
 |---|---|
 | ESP32 resets when servo moves / "Brownout detector" | servo on ESP32 power, no capacitor, no common ground |
 | Board won't boot / won't upload | something holding GPIO0/2/12/15 at wrong level (not used here, so re-check wiring) |
-| Random keypad keys | missing 10 kΩ pull-ups |
+| Keypad dead / random keys | ribbon on old pins (36/39/34/35) or shifted by one pin; run `keyraw` |
 | One LED never lights | LED reversed (long leg must face the GPIO side) |
 | LCD backlight on but no text | contrast pot / wrong I2C address |
 | Fingerprint not found | TX/RX not crossed; sensor on 3.3V instead of 5V |
