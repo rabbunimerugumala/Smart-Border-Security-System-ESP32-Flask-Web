@@ -767,6 +767,10 @@ static int measure_timing_pattern(struct quirc *q, int index)
   /* Choose the nearest allowable grid size */
   size = scan * 2 + 13;
   ver = (size - 15) / 4;
+  /* [patched] reject impossible sizes (as upstream quirc does), otherwise a crafted image
+   * gives a grid larger than cell_bitmap[] and quirc_extract() writes past it */
+  if (ver < 1 || ver > QUIRC_MAX_VERSION)
+    return -1;
   qr->grid_size = ver * 4 + 17;
 
   return 0;
@@ -1254,14 +1258,20 @@ void quirc_end(struct quirc *q)
 void quirc_extract(const struct quirc *q, int index,
                    struct quirc_code *code)
 {
-  const struct quirc_grid *qr = &q->grids[index];
+  const struct quirc_grid *qr;
   int y;
   int i = 0;
 
-  if (index < 0 || index > q->num_grids)
+  /* [patched] index must be < num_grids (was off by one), and the grid must fit cell_bitmap[] */
+  if (index < 0 || index >= q->num_grids)
     return;
+  qr = &q->grids[index];
 
   memset(code, 0, sizeof(*code));
+
+  if (qr->grid_size < 21 || qr->grid_size > QUIRC_MAX_VERSION * 4 + 17 ||
+      qr->grid_size * qr->grid_size > QUIRC_MAX_BITMAP * 8)
+    return;
 
   perspective_map(qr->c, 0.0, 0.0, &code->corners[0]);
   perspective_map(qr->c, qr->grid_size, 0.0, &code->corners[1]);

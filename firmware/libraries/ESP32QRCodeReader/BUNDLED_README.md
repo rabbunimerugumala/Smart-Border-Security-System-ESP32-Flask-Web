@@ -13,4 +13,10 @@ Changes made for this project in `src/ESP32QRCodeReader.cpp` (marked `[patched]`
 - The decoded QR text is copied into a 1024-byte buffer, but a QR code can hold up to 8896 bytes.
   An oversized QR is now rejected instead of overflowing the buffer and crashing the ESP32-CAM.
 - The error-message copy and the camera frame copy are also bounded to their buffer sizes.
+
+Changes in `src/quirc/identify.c` (marked `[patched]`, same checks as current upstream quirc):
+- `measure_timing_pattern()` rejects QR versions outside 1..40, so a crafted image can't produce a
+  grid larger than `cell_bitmap[]`.
+- `quirc_extract()` fixes an off-by-one index check (`>=` instead of `>`) and refuses grids that don't
+  fit `cell_bitmap[]`.
 Our passes are about 19 characters, so normal scanning is unchanged.
