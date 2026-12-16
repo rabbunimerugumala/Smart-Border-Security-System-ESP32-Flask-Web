@@ -8,11 +8,18 @@
 
 ---
 
+## 🚀 Quick start
+1. Double-click **`SETUP.bat`**: installs Python, all packages, Arduino IDE, the ESP32 board package and all libraries.
+2. Double-click **`START.bat`**: starts the website.
+3. Set Wi-Fi + `SERVER_URL` in the two `.ino` files and upload. Details: **[QUICK_START.md](QUICK_START.md)**.
+
 ## 📚 Documentation index
 
 | Document | What's inside |
 |---|---|
 | **README.md** (this file) | Overview, features, workflows, connections summary, setup, usage, troubleshooting |
+| **[docs/Smart_Border_Security_System_Guide.pdf](docs/Smart_Border_Security_System_Guide.pdf)** | 📄 **5-page PDF**: how it works, diagrams, all connections, tech stack and why: for reading / presenting |
+| **[QUICK_START.md](QUICK_START.md)** | ⭐ **Start here**: one-click setup (`SETUP.bat`), run (`START.bat`), upload, use |
 | **[INSTALL.md](INSTALL.md)** | ⭐ **What to install on a laptop** (Python, packages, Arduino IDE, ESP32 libraries) step by step |
 | **[TECH_STACK.md](TECH_STACK.md)** | ⭐ **What technology is used and why**: short summary for presentation |
 | **[CHANGE_LAPTOP_OR_WIFI.md](CHANGE_LAPTOP_OR_WIFI.md)** | ⭐ **Wi-Fi or laptop changed?** How to get the laptop IP + the 3 lines to update in the ESP32 code |

@@ -3,6 +3,12 @@
 Everything you need to install on a laptop to run the Smart Border Security System.
 Do it once per laptop. It takes about 20-30 minutes, mostly downloads.
 
+> ### ⚡ Easy way: one click
+> Double-click **`SETUP.bat`** in the project folder. It installs everything below automatically
+> (Python 3.12, packages, Arduino IDE, ESP32 board package, all libraries) and test-compiles the firmware.
+> Then double-click **`START.bat`** to run the website. The rest of this page is the manual way and
+> a troubleshooting reference.
+
 ---
 
 ## What to install
@@ -87,9 +93,15 @@ python app.py
 | LiquidCrystal I2C | Frank de Brabander | 2.0.0 |
 | ESP32Servo | Kevin Harrington | 6.0.0 |
 | ArduinoJson | Benoit Blanchon | **7.x** (7.4.3) |
-| ESP32QRCodeReader | Alvaro Viebrantz (alvarowolfx) | 1.1.0 |
+| ESP32QRCodeReader | RuiSantosdotme fork of alvarowolfx's library | 1.1.0 (fork, commit dcd2fb0) |
 
 If the IDE asks "install dependencies too?", click **Install all**.
+
+> **ESP32QRCodeReader is not in the Library Manager.** Use the
+> [RuiSantosdotme fork](https://github.com/RuiSantosdotme/ESP32QRCodeReader) (the original v1.1.0 release
+> doesn't compile with ESP32 core 4.x): GitHub **Code → Download ZIP**, then in Arduino IDE
+> **Sketch → Include Library → Add .ZIP Library**. A tested copy is also in `firmware/libraries/`.
+> **Shortcut:** `firmware/install_arduino_libraries.bat` installs the board package and all 5 libraries in one go.
 
 **4. Board settings**
 
