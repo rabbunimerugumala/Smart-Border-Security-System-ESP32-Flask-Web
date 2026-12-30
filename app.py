@@ -641,8 +641,9 @@ def logs_csv():
 
 @app.get("/hardware")
 def hardware_page():
+    local = request.remote_addr in ("127.0.0.1", "::1")    # show the key only on the laptop itself
     return render_template("hardware.html", server_ip=get_local_ip(), port=config.PORT,
-                           device_key=config.DEVICE_KEY)
+                           device_key=config.DEVICE_KEY if local else "(shown only on the laptop)")
 
 
 @app.get("/api/hardware/events")
@@ -704,27 +705,36 @@ def discovery_responder():
     """
     try:
         sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):     # Windows: no other program may share the port
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
         sock.bind(("0.0.0.0", config.DISCOVERY_PORT))
     except OSError as e:
         print(f"  WARNING: auto-discovery off (UDP {config.DISCOVERY_PORT} busy: {e})")
         return
+    errors = 0
     while True:
         try:
-            data, addr = sock.recvfrom(128)
-            m = re.fullmatch(rb"BSS\?([0-9a-fA-F]{8,32})", data.strip())
-            if not m:
-                continue
-            nonce = m.group(1).decode()
+            data, addr = sock.recvfrom(65535)           # big buffer: an oversized packet can't raise
+            errors = 0
+        except OSError:
+            errors += 1                                 # back off only if the socket keeps failing
+            if errors > 20:
+                time.sleep(0.5)
+            continue
+        if len(data) > 64:                              # a real request is ~36 bytes
+            continue
+        m = re.fullmatch(rb"BSS\?([0-9a-fA-F]{8,32})", data.strip())
+        if not m:
+            continue
+        try:
             with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
-                probe.connect(addr)                  # which of our IPs reaches this board
+                probe.connect(addr)                     # which of our IPs reaches this board
                 my_ip = probe.getsockname()[0]
-            msg = f"BSS-DISCOVERY:{nonce}:{my_ip}:{config.PORT}"
+            msg = f"BSS-DISCOVERY:{m.group(1).decode()}:{my_ip}:{config.PORT}"
             sig = hmac.new(config.DEVICE_KEY.encode(), msg.encode(), "sha256").hexdigest()[:32]
             sock.sendto(f"BSS!{config.PORT}!{sig}".encode(), addr)
         except OSError:
-            time.sleep(0.5)
-
+            continue
 
 if __name__ == "__main__":
     ip = get_local_ip()
@@ -734,6 +744,9 @@ if __name__ == "__main__":
     print(f"  Laptop address      : http://{ip}:{config.PORT}")
     print(f"  ESP32 boards find this laptop automatically (UDP {config.DISCOVERY_PORT})")
     print(f"  Device key          : {config.DEVICE_KEY}")
+    if config.DEVICE_KEY == "BSS-DEVICE-2026":
+        print("  NOTE: device key is the public default. For a real installation set your own")
+        print("        DEVICE_KEY in config.py and in both .ino files (see firmware/README.md).")
     if face_engine.MEDIAPIPE_ERROR:
         print("  WARNING: MediaPipe failed to load:", face_engine.MEDIAPIPE_ERROR)
     print("=" * 62)
