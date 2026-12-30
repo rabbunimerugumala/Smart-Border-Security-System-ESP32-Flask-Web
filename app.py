@@ -26,6 +26,7 @@ import json
 import os
 import re
 import socket
+import threading
 import time
 from datetime import date, datetime
 from functools import wraps
@@ -359,9 +360,8 @@ def api_settings_keypad():
 
 @app.post("/api/gate/uid")
 def api_gate_uid():
-    """UID typed on the laptop (Border Checkpoint page). Used when HARDWARE_KEYPAD = False."""
-    if config.HARDWARE_KEYPAD:
-        return fail("UID entry is set to ESP32 keypad - switch the UID entry button to Laptop", 409)
+    """UID typed on the laptop (Border Checkpoint page). Always allowed: the only way in Laptop
+    mode, and a backup next to the ESP32 keypad in keypad mode."""
     good, msg, code = do_uid((request.get_json(silent=True) or {}).get("uid"), "laptop")
     return jsonify({"ok": good, "msg": msg}), code
 
@@ -693,14 +693,49 @@ with app.app_context():
     db.create_all()
 
 
+def discovery_responder():
+    """Answers the ESP32 'where is the server?' broadcast so no IP has to be typed in the firmware.
+
+    Request : b"BSS?<nonce>"           (nonce = 8-32 hex chars, random per request)
+    Reply   : b"BSS!<port>!<sig>"
+              sig = first 32 hex of HMAC-SHA256(DEVICE_KEY, "BSS-DISCOVERY:<nonce>:<laptop ip>:<port>")
+    The board recomputes sig with its own DEVICE_KEY and the reply's sender IP, so only this real
+    server is accepted, and a copied reply re-sent from another device fails (different IP).
+    """
+    try:
+        sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        sock.bind(("0.0.0.0", config.DISCOVERY_PORT))
+    except OSError as e:
+        print(f"  WARNING: auto-discovery off (UDP {config.DISCOVERY_PORT} busy: {e})")
+        return
+    while True:
+        try:
+            data, addr = sock.recvfrom(128)
+            m = re.fullmatch(rb"BSS\?([0-9a-fA-F]{8,32})", data.strip())
+            if not m:
+                continue
+            nonce = m.group(1).decode()
+            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
+                probe.connect(addr)                  # which of our IPs reaches this board
+                my_ip = probe.getsockname()[0]
+            msg = f"BSS-DISCOVERY:{nonce}:{my_ip}:{config.PORT}"
+            sig = hmac.new(config.DEVICE_KEY.encode(), msg.encode(), "sha256").hexdigest()[:32]
+            sock.sendto(f"BSS!{config.PORT}!{sig}".encode(), addr)
+        except OSError:
+            time.sleep(0.5)
+
+
 if __name__ == "__main__":
     ip = get_local_ip()
     print("=" * 62)
     print("  Smart Border Security System")
     print(f"  Open on this laptop : http://localhost:{config.PORT}")
-    print(f"  ESP32 SERVER_URL    : http://{ip}:{config.PORT}")
+    print(f"  Laptop address      : http://{ip}:{config.PORT}")
+    print(f"  ESP32 boards find this laptop automatically (UDP {config.DISCOVERY_PORT})")
     print(f"  Device key          : {config.DEVICE_KEY}")
     if face_engine.MEDIAPIPE_ERROR:
         print("  WARNING: MediaPipe failed to load:", face_engine.MEDIAPIPE_ERROR)
     print("=" * 62)
+    threading.Thread(target=discovery_responder, daemon=True).start()
     app.run(host=config.HOST, port=config.PORT, debug=False, threaded=True)

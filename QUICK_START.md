@@ -48,17 +48,15 @@ Follow **[CONNECTIONS.md](CONNECTIONS.md)**: one table with every wire. The keyp
 **Double-click `START.bat`.** The website opens in the browser (http://localhost:5000).
 Keep the black window open while using the system.
 
-The window shows a line like:
-```
-  ESP32 SERVER_URL    : http://192.168.1.20:5000
-```
+When Windows Firewall asks, click **Allow** (tick both Private and Public).
 
 ## 4. Upload the ESP32 code
-In Arduino IDE open each file, set the 3 lines at the top, and click **Upload**:
+In Arduino IDE open each file, set the Wi-Fi name and password at the top, and click **Upload**.
+**No IP address is needed**: the boards find the laptop by themselves.
 ```cpp
 const char* WIFI_SSID  = "your-wifi-name";
 const char* WIFI_PASS  = "your-wifi-password";
-const char* SERVER_URL = "http://192.168.1.20:5000";   // from step 3
+const char* SERVER_URL = "";      // keep empty = find the laptop automatically
 ```
 
 | File | Board (Tools → Board) |

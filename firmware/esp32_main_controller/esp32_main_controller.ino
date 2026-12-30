@@ -28,6 +28,9 @@
 
 #include <WiFi.h>
 #include <HTTPClient.h>
+#include <WiFiUdp.h>
+#include <SHA2Builder.h>
+#include <HMACBuilder.h>
 #include <ArduinoJson.h>
 #include <Wire.h>
 #include <LiquidCrystal_I2C.h>
@@ -37,8 +40,11 @@
 // ===================== 1. SETTINGS - EDIT THESE =====================
 const char* WIFI_SSID  = "YOUR_WIFI_NAME";
 const char* WIFI_PASS  = "YOUR_WIFI_PASSWORD";
-const char* SERVER_URL = "http://192.168.1.69:5000";  // printed by app.py at startup
+const char* SERVER_URL = "";   // leave "" = find the laptop automatically (recommended)
+                               // or a fixed address like "http://192.168.1.20:5000"
+                               // or a fixed address like "http://192.168.1.20:5000"
 const char* DEVICE_KEY = "BSS-DEVICE-2026";           // must equal DEVICE_KEY in config.py
+const uint16_t DISCOVERY_PORT = 5005;                 // must equal DISCOVERY_PORT in config.py
 const uint8_t LCD_ADDR = 0x27;                        // try 0x3F if the LCD stays blank
 
 const uint8_t  UID_LENGTH   = 6;
@@ -146,24 +152,31 @@ QueueHandle_t keyQueue;
 TaskHandle_t  keypadTaskHandle = NULL;
 
 void keypadPinsInit() {
-  for (int r = 0; r < 4; r++) pinMode(ROW_PINS[r], INPUT_PULLUP);   // internal pull-ups
+  for (int r = 0; r < 4; r++)                 // internal pull-ups; GPIO34-39 have none
+    pinMode(ROW_PINS[r], ROW_PINS[r] >= 34 ? INPUT : INPUT_PULLUP);   // (10k to 3V3 instead)
   for (int c = 0; c < 4; c++) pinMode(COL_PINS[c], INPUT);          // columns idle = floating
 }
 
+// Scans the whole matrix. Returns the key only when exactly ONE key is seen;
+// two or more at once (two keys held, or touching wires) returns 0, so a wiring
+// fault can never type a wrong digit into the UID.
 char scanKeypadRaw() {
+  // A row that is LOW while no column is driven is stuck (wire touching GND, or a missing
+  // pull-up). Skip it, so one bad wire only disables that row instead of the whole keypad.
+  bool stuck[4];
+  for (int r = 0; r < 4; r++) stuck[r] = digitalRead(ROW_PINS[r]) == LOW;
+  char found = 0;
+  int count = 0;
   for (int c = 0; c < 4; c++) {
     pinMode(COL_PINS[c], OUTPUT);            // drive one column LOW, others float
     digitalWrite(COL_PINS[c], LOW);
     delayMicroseconds(30);                   // let the line settle (internal pull-ups are weak)
     for (int r = 0; r < 4; r++) {
-      if (digitalRead(ROW_PINS[r]) == LOW) {
-        pinMode(COL_PINS[c], INPUT);
-        return KEYMAP[r][c];
-      }
+      if (!stuck[r] && digitalRead(ROW_PINS[r]) == LOW) { found = KEYMAP[r][c]; count++; }
     }
     pinMode(COL_PINS[c], INPUT);
   }
-  return 0;
+  return count == 1 ? found : 0;
 }
 
 void keypadTask(void*) {
@@ -194,12 +207,84 @@ char readKey() {   // next pressed key from the queue, 0 if none
 }
 
 // ===================== 6. HTTP =====================
+// ===================== FIND THE LAPTOP AUTOMATICALLY =====================
+// No laptop IP is needed in this file. The board broadcasts "BSS?<random>" on the Wi-Fi
+// (UDP DISCOVERY_PORT); the laptop running app.py answers "BSS!<port>!<signature>".
+// The signature (DEVICE_KEY + laptop IP) is checked, so only the real server is accepted.
+// If the laptop's IP changes later, the board notices failed requests and searches again.
+String   serverBase = "";      // e.g. "http://192.168.1.20:5000" once found
+uint8_t  httpFails = 0;
+uint32_t lastDiscover = 0;
+
+// HMAC-SHA256 with the ESP32 core's Hash library; returns the first 32 hex characters.
+String hmacHex32(const String& msg) {
+  SHA256Builder sha;
+  HMACBuilder hmac(&sha);
+  hmac.setKey(DEVICE_KEY);
+  hmac.begin();
+  hmac.add(msg);
+  hmac.calculate();
+  String h = hmac.toString();
+  h.toLowerCase();
+  return h.substring(0, 32);
+}
+
+bool findServer() {
+  if (strlen(SERVER_URL)) { serverBase = SERVER_URL; return true; }   // fixed address given
+  if (WiFi.status() != WL_CONNECTED) return false;
+  if (lastDiscover && millis() - lastDiscover < 4000) return serverBase.length() > 0;
+  lastDiscover = millis();
+  WiFiUDP udp;
+  if (!udp.begin(DISCOVERY_PORT + 1)) return false;
+  char nonce[17];
+  snprintf(nonce, sizeof(nonce), "%08lx%08lx", (unsigned long)esp_random(), (unsigned long)esp_random());
+  for (int attempt = 0; attempt < 3; attempt++) {
+    udp.beginPacket(WiFi.broadcastIP(), DISCOVERY_PORT);
+    udp.print(String("BSS?") + nonce);
+    udp.endPacket();
+    uint32_t t = millis();
+    while (millis() - t < 600) {
+      int n = udp.parsePacket();
+      if (n > 0) {
+        char buf[64] = {0};
+        udp.read(buf, sizeof(buf) - 1);
+        String r = String(buf);                       // BSS!<port>!<sig>
+        int a = r.indexOf('!'), b = r.lastIndexOf('!');
+        if (r.startsWith("BSS!") && b > a) {
+          String port = r.substring(a + 1, b), sig = r.substring(b + 1);
+          // the laptop signs its own IP too: a reply copied and re-sent by another device fails
+          String msg = "BSS-DISCOVERY:" + String(nonce) + ":" + udp.remoteIP().toString() + ":" + port;
+          if (sig == hmacHex32(msg)) {
+            serverBase = "http://" + udp.remoteIP().toString() + ":" + port;
+            Serial.println("[NET] laptop found: " + serverBase);
+            udp.stop();
+            httpFails = 0;
+            return true;
+          }
+          Serial.println("[NET] answer with wrong signature ignored (DEVICE_KEY differs?)");
+        }
+      }
+      delay(10);
+    }
+  }
+  udp.stop();
+  Serial.println("[NET] laptop not found - is app.py / START.bat running on the same Wi-Fi?");
+  return false;
+}
+
+// call after every request: after 3 failures in a row, search for the laptop again
+void noteHttpResult(bool reached) {
+  if (reached) { httpFails = 0; return; }
+  if (++httpFails >= 3 && !strlen(SERVER_URL)) { serverBase = ""; httpFails = 0; lastDiscover = 0; }
+}
+
 bool apiCall(const char* method, const String& path, const String& body, JsonDocument& resp) {
   if (WiFi.status() != WL_CONNECTED) { serverOk = false; return false; }
+  if (!serverBase.length() && !findServer()) { serverOk = false; return false; }
   HTTPClient http;
   http.setConnectTimeout(1500);
   http.setTimeout(3000);
-  if (!http.begin(String(SERVER_URL) + path)) { serverOk = false; return false; }
+  if (!http.begin(serverBase + path)) { serverOk = false; return false; }
   http.addHeader("X-Device-Key", DEVICE_KEY);
   int code;
   if (strcmp(method, "GET") == 0) {
@@ -217,6 +302,7 @@ bool apiCall(const char* method, const String& path, const String& body, JsonDoc
   }
   http.end();
   serverOk = code > 0;
+  noteHttpResult(serverOk);
   return ok;
 }
 
@@ -259,7 +345,7 @@ void render() {
   if (millis() < tempUntil) return;
   if (canType() && typed.length() > 0) { lcdShow("Enter UID + #", "UID: " + typed + "_"); return; }
   if (WiFi.status() != WL_CONNECTED) { lcdShow("WiFi lost", "Reconnecting..."); return; }
-  if (!serverOk) { lcdShow("Server offline", "Check laptop/IP"); return; }
+  if (!serverOk) { lcdShow(serverBase.length() ? "Server offline" : "Finding laptop", "Run START.bat"); return; }
   lcdShow(srvL1, srvL2);
 }
 
@@ -453,11 +539,12 @@ void handleSerial() {
   String cmd = Serial.readStringUntil('\n');
   cmd.trim(); cmd.toLowerCase();
   if (cmd == "help") {
-    Serial.println("Commands: status | test | i2c | fp | fpclear | key | keyraw");
+    Serial.println("Commands: status | test | i2c | fp | fpclear | key | keyraw | pin 25");
   } else if (cmd == "status") {
     Serial.printf("WiFi %s  IP %s  RSSI %d  server %s  step %s  fp %s\n",
                   WiFi.status() == WL_CONNECTED ? "OK" : "DOWN", WiFi.localIP().toString().c_str(),
                   WiFi.RSSI(), serverOk ? "OK" : "OFFLINE", step.c_str(), fpOk ? "OK" : "MISSING");
+    Serial.println("Laptop: " + (serverBase.length() ? serverBase : String("not found yet")));
   } else if (cmd == "test") {
     selfTest();
   } else if (cmd == "i2c") {
@@ -471,6 +558,17 @@ void handleSerial() {
     Serial.printf("Sensor OK, %d templates stored\n", finger.templateCount);
   } else if (cmd == "fpclear") {
     Serial.println(finger.emptyDatabase() == FINGERPRINT_OK ? "All templates deleted" : "Failed");
+  } else if (cmd.startsWith("pin ")) {           // read one FREE pin alone: pin 25 / 34 / 36 / 39
+    int n = cmd.substring(4).toInt();
+    if (n != 25 && n != 34 && n != 36 && n != 39) { Serial.println("Only free pins: 25, 34, 36, 39"); return; }
+    pinMode(n, n >= 34 ? INPUT : INPUT_PULLUP);
+    delay(5);
+    int lows = 0;
+    for (int i = 0; i < 20; i++) { if (digitalRead(n) == LOW) lows++; delay(10); }
+    Serial.printf("GPIO%d %s: read LOW %d/20 times -> %s\n", n, n >= 34 ? "(no pull-up)" : "(internal pull-up ON)",
+                  lows, lows == 0 ? "HIGH = pin OK, nothing pulling it down"
+                                  : lows == 20 ? "LOW = pin is connected to GND (wire/short) or damaged"
+                                               : "unstable (floating / loose)");
   } else if ((cmd == "key" || cmd == "keyraw") && !keypadTaskHandle) {
     Serial.println("Keypad disabled in firmware (USE_KEYPAD 0)");
   } else if (cmd == "key" && !keypadOn) {
@@ -563,10 +661,12 @@ void setup() {
 
 void loop() {
   // Wi-Fi watchdog
-  if (WiFi.status() != WL_CONNECTED && millis() - lastWifiTry > 5000) {
+  // (a full disconnect + begin also recovers when the first connect at power-on failed)
+  if (WiFi.status() != WL_CONNECTED && millis() - lastWifiTry > 10000) {
     lastWifiTry = millis();
-    Serial.println("[WIFI] reconnecting...");
-    WiFi.reconnect();
+    Serial.printf("[WIFI] not connected (status %d) - retrying \"%s\"\n", WiFi.status(), WIFI_SSID);
+    WiFi.disconnect();
+    WiFi.begin(WIFI_SSID, WIFI_PASS);
   }
 
   char k = readKey();

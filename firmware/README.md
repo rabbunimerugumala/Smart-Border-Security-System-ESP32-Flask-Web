@@ -55,14 +55,16 @@ the keypad itself (see §3.4 for why).
 ```cpp
 const char* WIFI_SSID  = "YOUR_WIFI_NAME";            // 2.4 GHz only
 const char* WIFI_PASS  = "YOUR_WIFI_PASSWORD";
-const char* SERVER_URL = "http://192.168.1.69:5000";  // printed by app.py at startup
+const char* SERVER_URL = "";                          // "" = find the laptop automatically
 const char* DEVICE_KEY = "BSS-DEVICE-2026";           // = DEVICE_KEY in config.py
 ```
-- `SERVER_URL`: run `python app.py` and copy the **ESP32 SERVER_URL** line, or open the website's
-  **Hardware** page, which shows the exact value.
-- `DEVICE_KEY`: the server rejects any request without this header value (HTTP 403).
-- The laptop IP can change when you reconnect to Wi-Fi. Reserve it in the router (DHCP reservation)
-  or check the Hardware page before a demo.
+- `SERVER_URL`: **leave it empty.** At start-up the board broadcasts `BSS?<random>` on UDP port
+  5005; `app.py` answers `BSS!<port>!<HMAC-SHA256(DEVICE_KEY, "BSS-DISCOVERY:random:laptop-ip:port")>`. The board accepts
+  only a correctly signed answer whose signed IP is the sender's IP, then uses `http://<sender-ip>:<port>`. After 3 failed requests
+  in a row (laptop IP changed) it searches again. Serial shows `[NET] laptop found: ...`.
+  A fixed value such as `"http://192.168.1.20:5000"` turns the search off.
+- `DEVICE_KEY`: the server rejects any request without this header value (HTTP 403). It also
+  signs the discovery answer, so a wrong key shows `answer with wrong signature ignored`.
 
 Main controller only:
 ```cpp
@@ -126,8 +128,8 @@ loop()  (never blocks for long)
 
 ### 3.3 How state syncing works
 `kp` tells the board whether to use its keypad for the UID. It follows the **UID entry** button on
-the website: `0` = Laptop (default; the keypad task **stops scanning**, so a faulty keypad can't
-produce ghost keys), `1` = ESP32 keypad. The board starts with the keypad off and turns it on only when
+the website: `0` = Laptop (the keypad task **stops scanning**, so a faulty keypad can't
+produce ghost keys), `1` = ESP32 keypad (default). The board starts with the keypad off and turns it on only when
 the laptop sends `kp = 1`. Switching needs no re-upload. Serial shows `[KEYPAD] ON` / `[KEYPAD] OFF`.
 `keyraw` still tests the keypad wiring in both modes; `key` needs the ESP32 keypad mode.
 
@@ -266,6 +268,7 @@ website, the next report returns `false` and the ESP32 stops. Every wait has a t
 | `fpclear` | **erases all fingerprints** in the sensor |
 | `key` | prints every key pressed for 10 s |
 | `keyraw` | keypad wiring check: idle row levels (must be `1111`) and the row/column of every press |
+| `pin 25` | reads one free pin alone (25, 34, 36, 39): `HIGH` = pin OK, `LOW` = pulled to GND |
 
 Normal log lines: `[STATE] IDLE -> WAITING_FINGER`, `[KEY] 5`, `[FP] search -> slot 3, confidence 142`,
 `[ENROLL] stored in slot 3`, `[GATE] open`, `[HTTP] ... failed: connection refused`.
@@ -381,6 +384,8 @@ curl -X POST -H "X-Device-Key: BSS-DEVICE-2026" -H "Content-Type: application/js
 | No keys work at all | ribbon on wrong pins; run `keyraw`: rows must read `1111` when idle |
 | Keys give the wrong digit | ribbon reversed (some keypads are C4..C1 R4..R1): flip the 8 wires or swap `ROW_PINS`/`COL_PINS` |
 | A whole keypad row/column dead | that wire / pin; `keyraw` shows which R/C never appears |
+| One row reads `0` in `keyraw` (e.g. `1101`) | that row's wire touches GND or is loose. The scanner skips a stuck row so the other keys still work. Unplug it and run `pin 25`: `HIGH` = board OK, fix the wire |
+| Keypad test sketch | `firmware/keypad_test/keypad_test.ino`: keypad only, prints keys on Serial and shows a live 4x4 web page |
 | Board won't boot while a key is held | GPIO12 is a boot pin; release keys at power-on |
 | Fingerprint always "Not matched" | finger was never enrolled in **this** sensor; re-enroll from website |
 | `Server offline` on LCD | IP wrong, firewall, different network, app.py not running |

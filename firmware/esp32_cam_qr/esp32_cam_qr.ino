@@ -20,14 +20,20 @@
 
 #include <WiFi.h>
 #include <HTTPClient.h>
+#include <WiFiUdp.h>
+#include <SHA2Builder.h>
+#include <HMACBuilder.h>
 #include <ArduinoJson.h>
 #include <ESP32QRCodeReader.h>
 
 // ===================== SETTINGS - EDIT THESE =====================
 const char* WIFI_SSID  = "YOUR_WIFI_NAME";
 const char* WIFI_PASS  = "YOUR_WIFI_PASSWORD";
-const char* SERVER_URL = "http://192.168.1.69:5000";  // printed by app.py at startup
+const char* SERVER_URL = "";   // leave "" = find the laptop automatically (recommended)
+                               // or a fixed address like "http://192.168.1.20:5000"
+                               // or a fixed address like "http://192.168.1.20:5000"
 const char* DEVICE_KEY = "BSS-DEVICE-2026";           // must equal DEVICE_KEY in config.py
+const uint16_t DISCOVERY_PORT = 5005;                 // must equal DISCOVERY_PORT in config.py
 
 #define LED_STATUS 33      // on-board red LED, active LOW
 #define LED_FLASH   4      // big white flash LED - kept OFF
@@ -41,12 +47,84 @@ uint32_t lastSentAt = 0, lastBeat = 0, lastWifiTry = 0;
 
 void statusLed(bool on) { digitalWrite(LED_STATUS, on ? LOW : HIGH); }
 
+// ===================== FIND THE LAPTOP AUTOMATICALLY =====================
+// No laptop IP is needed in this file. The board broadcasts "BSS?<random>" on the Wi-Fi
+// (UDP DISCOVERY_PORT); the laptop running app.py answers "BSS!<port>!<signature>".
+// The signature (DEVICE_KEY + laptop IP) is checked, so only the real server is accepted.
+// If the laptop's IP changes later, the board notices failed requests and searches again.
+String   serverBase = "";      // e.g. "http://192.168.1.20:5000" once found
+uint8_t  httpFails = 0;
+uint32_t lastDiscover = 0;
+
+// HMAC-SHA256 with the ESP32 core's Hash library; returns the first 32 hex characters.
+String hmacHex32(const String& msg) {
+  SHA256Builder sha;
+  HMACBuilder hmac(&sha);
+  hmac.setKey(DEVICE_KEY);
+  hmac.begin();
+  hmac.add(msg);
+  hmac.calculate();
+  String h = hmac.toString();
+  h.toLowerCase();
+  return h.substring(0, 32);
+}
+
+bool findServer() {
+  if (strlen(SERVER_URL)) { serverBase = SERVER_URL; return true; }   // fixed address given
+  if (WiFi.status() != WL_CONNECTED) return false;
+  if (lastDiscover && millis() - lastDiscover < 4000) return serverBase.length() > 0;
+  lastDiscover = millis();
+  WiFiUDP udp;
+  if (!udp.begin(DISCOVERY_PORT + 1)) return false;
+  char nonce[17];
+  snprintf(nonce, sizeof(nonce), "%08lx%08lx", (unsigned long)esp_random(), (unsigned long)esp_random());
+  for (int attempt = 0; attempt < 3; attempt++) {
+    udp.beginPacket(WiFi.broadcastIP(), DISCOVERY_PORT);
+    udp.print(String("BSS?") + nonce);
+    udp.endPacket();
+    uint32_t t = millis();
+    while (millis() - t < 600) {
+      int n = udp.parsePacket();
+      if (n > 0) {
+        char buf[64] = {0};
+        udp.read(buf, sizeof(buf) - 1);
+        String r = String(buf);                       // BSS!<port>!<sig>
+        int a = r.indexOf('!'), b = r.lastIndexOf('!');
+        if (r.startsWith("BSS!") && b > a) {
+          String port = r.substring(a + 1, b), sig = r.substring(b + 1);
+          // the laptop signs its own IP too: a reply copied and re-sent by another device fails
+          String msg = "BSS-DISCOVERY:" + String(nonce) + ":" + udp.remoteIP().toString() + ":" + port;
+          if (sig == hmacHex32(msg)) {
+            serverBase = "http://" + udp.remoteIP().toString() + ":" + port;
+            Serial.println("[NET] laptop found: " + serverBase);
+            udp.stop();
+            httpFails = 0;
+            return true;
+          }
+          Serial.println("[NET] answer with wrong signature ignored (DEVICE_KEY differs?)");
+        }
+      }
+      delay(10);
+    }
+  }
+  udp.stop();
+  Serial.println("[NET] laptop not found - is app.py / START.bat running on the same Wi-Fi?");
+  return false;
+}
+
+// call after every request: after 3 failures in a row, search for the laptop again
+void noteHttpResult(bool reached) {
+  if (reached) { httpFails = 0; return; }
+  if (++httpFails >= 3 && !strlen(SERVER_URL)) { serverBase = ""; httpFails = 0; lastDiscover = 0; }
+}
+
 int httpRequest(const String& path, const String& body, String& out) {
   if (WiFi.status() != WL_CONNECTED) return -1;
+  if (!serverBase.length() && !findServer()) { out = "laptop not found"; return -1; }
   HTTPClient http;
   http.setConnectTimeout(1500);
   http.setTimeout(3000);
-  if (!http.begin(String(SERVER_URL) + path)) return -1;
+  if (!http.begin(serverBase + path)) return -1;
   http.addHeader("X-Device-Key", DEVICE_KEY);
   int code;
   if (body.length()) {
@@ -57,6 +135,7 @@ int httpRequest(const String& path, const String& body, String& out) {
   }
   out = code > 0 ? http.getString() : http.errorToString(code);
   http.end();
+  noteHttpResult(code > 0);
   return code;
 }
 

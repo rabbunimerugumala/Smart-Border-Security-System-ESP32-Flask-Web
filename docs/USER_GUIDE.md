@@ -74,8 +74,8 @@ Fill in full name (as on ID), gender, date of birth, nationality, category, ID d
 
 ## 4. Checking a person at the border
 > **Where is the UID typed?** Use the **UID entry** button at the top of the Border Checkpoint page.
-> **Laptop** (default): type it in the **Step 1 · Enter UID** box (number pad or keyboard, then *Verify UID*).
-> **ESP32 keypad**: the person types it on the keypad and presses `#`. The switch is instant and saved.
+> **Laptop**: type it in the **Step 1 · Enter UID** box (number pad or keyboard, then *Verify UID*).
+> **ESP32 keypad** (default): the person types it on the keypad and presses `#`. The switch is instant and saved.
 Keep **Border Checkpoint** open on the laptop. The big banner and the 4 step boxes show progress live.
 
 | Step | Person does | Laptop shows | Gate shows |
@@ -118,7 +118,7 @@ Open **Enrolled People** → search by name, UID or ID number → **Open**.
 
 | You see | Do this |
 |---|---|
-| 🔴 ESP32 Controller | check its power and Wi-Fi; LCD shows the reason. Check that the laptop IP has not changed (Hardware page shows the correct `SERVER_URL`) |
+| 🔴 ESP32 Controller | check its power and Wi-Fi; LCD shows the reason. The board finds the laptop automatically; Serial shows `[NET] laptop found` or why not |
 | 🔴 Fingerprint Sensor (not found) | check sensor wires, restart the ESP32 |
 | 🔴 ESP32-CAM | check its 5V supply. The red LED on it blinks slowly = no Wi-Fi |
 | LCD `Server offline` | is `python app.py` still running? Windows firewall allowed? |

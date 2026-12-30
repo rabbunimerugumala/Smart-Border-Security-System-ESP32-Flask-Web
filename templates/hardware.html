@@ -14,10 +14,11 @@
   <div class="card">
     <div class="card-h"><h2>Firmware settings</h2></div>
     <dl class="dl" style="grid-template-columns:110px 1fr">
-      <dt>SERVER_URL</dt><dd class="mono">http://{{ server_ip }}:{{ port }}</dd>
+      <dt>SERVER_URL</dt><dd class="mono">"" (automatic)</dd>
+      <dt>Laptop</dt><dd class="mono">http://{{ server_ip }}:{{ port }}</dd>
       <dt>DEVICE_KEY</dt><dd class="mono">{{ device_key }}</dd>
     </dl>
-    <p class="muted" style="margin-bottom:0">Copy both into the two <span class="mono">.ino</span> files. Laptop and ESP32s must be on the same Wi-Fi (2.4 GHz).</p>
+    <p class="muted" style="margin-bottom:0">The boards find this laptop by themselves, so no IP goes in the <span class="mono">.ino</span> files. Only the Wi-Fi name and password do. Laptop and ESP32s must be on the same Wi-Fi (2.4 GHz).</p>
   </div>
   <div class="card">
     <div class="card-h"><h2>ESP32 controller</h2><span id="mainBadge"></span></div>

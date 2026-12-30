@@ -11,7 +11,7 @@
 ## 🚀 Quick start
 1. Double-click **`SETUP.bat`**: installs Python, all packages, Arduino IDE, the ESP32 board package and all libraries.
 2. Double-click **`START.bat`**: starts the website.
-3. Set Wi-Fi + `SERVER_URL` in the two `.ino` files and upload. Details: **[QUICK_START.md](../QUICK_START.md)**.
+3. Set the Wi-Fi name + password in the two `.ino` files and upload (no IP needed). Details: **[QUICK_START.md](../QUICK_START.md)**.
 
 ## 📚 Documentation index
 
@@ -22,7 +22,7 @@
 | **[QUICK_START.md](../QUICK_START.md)** | ⭐ **Start here**: one-click setup (`SETUP.bat`), run (`START.bat`), upload, use |
 | **[INSTALL.md](../INSTALL.md)** | ⭐ **What to install on a laptop** (Python, packages, Arduino IDE, ESP32 libraries) step by step |
 | **[TECH_STACK.md](../TECH_STACK.md)** | ⭐ **What technology is used and why**: short summary for presentation |
-| **[CHANGE_LAPTOP_OR_WIFI.md](../CHANGE_LAPTOP_OR_WIFI.md)** | ⭐ **Wi-Fi or laptop changed?** How to get the laptop IP + the 3 lines to update in the ESP32 code |
+| **[CHANGE_LAPTOP_OR_WIFI.md](../CHANGE_LAPTOP_OR_WIFI.md)** | ⭐ **Wi-Fi or laptop changed?** What to change (only the Wi-Fi name/password; the IP is found automatically) |
 | **[CONNECTIONS.md](../CONNECTIONS.md)** | ⭐ **Final wiring: every wire in one table**, board header view, keypad (no resistors), parts, wiring checks |
 | [docs/SYSTEM_DESIGN.md](SYSTEM_DESIGN.md) | Architecture, sequence and state diagrams, database, face algorithm, security design |
 | [docs/HARDWARE_CONNECTIONS.md](HARDWARE_CONNECTIONS.md) | Parts list, pinout diagram, every wire, power design, assembly + test order |
@@ -194,19 +194,20 @@ Output:
 ==============================================================
   Smart Border Security System
   Open on this laptop : http://localhost:5000
-  ESP32 SERVER_URL    : http://192.168.1.69:5000     ← copy into both .ino files
+  Laptop address      : http://192.168.1.69:5000
+  ESP32 boards find this laptop automatically (UDP 5005)
   Device key          : BSS-DEVICE-2026
 ==============================================================
 ```
 - Use the website **on the laptop at `http://localhost:5000`** (browsers allow the webcam only on localhost/HTTPS).
-- **Windows Firewall:** allow Python on *Private networks*, or the ESP32 cannot reach port 5000.
+- **Windows Firewall:** allow Python (tick Private **and** Public), or the ESP32 cannot reach the laptop (TCP 5000, UDP 5005).
 - Do not install `opencv-python` alongside `opencv-contrib-python` (`cv2.face` needs contrib).
 - The database, face samples and QR secret key are created automatically in `instance/`.
 
 ## 7. Firmware setup (summary)
 1. Arduino IDE 2 → Boards Manager: **esp32 by Espressif** (tested on core 4.0.0).
 2. Libraries: **Adafruit Fingerprint Sensor Library, LiquidCrystal I2C, ESP32Servo, ArduinoJson 7, ESP32QRCodeReader**.
-3. In **both** sketches set `WIFI_SSID`, `WIFI_PASS` (2.4 GHz), `SERVER_URL`, `DEVICE_KEY`.
+3. In **both** sketches set `WIFI_SSID`, `WIFI_PASS` (2.4 GHz). Leave `SERVER_URL = ""` (the laptop is found automatically). `DEVICE_KEY` must match config.py.
 4. Upload `firmware/esp32_main_controller` → board **ESP32 Dev Module**.
 5. Upload `firmware/esp32_cam_qr` → board **AI Thinker ESP32-CAM**, PSRAM enabled,
    partition **Huge APP**, GPIO0→GND while uploading.
@@ -246,8 +247,8 @@ step 1 (the UID) is typed:
 
 | Button | UID typed on | ESP32 keypad | LCD (idle) |
 |---|---|---|---|
-| **Laptop** *(default)* | laptop: UID box + number pad on the Checkpoint page (keyboard + Enter work too) | **not scanned at all** | `UID on laptop` |
-| **ESP32 keypad** | 4x4 keypad on the ESP32, then `#` | used | `Enter UID + #` |
+| **Laptop** | laptop: UID box + number pad on the Checkpoint page (keyboard + Enter work too) | **not scanned at all** | `UID on laptop` |
+| **ESP32 keypad** *(default)* | 4x4 keypad on the ESP32, then `#` | used | `Enter UID + #` |
 
 One click switches it instantly. The choice is saved (`instance/settings.json`), so it survives restarts.
 The ESP32 follows within a second, with no re-upload. `HARDWARE_KEYPAD` in `config.py` is only the
@@ -304,9 +305,10 @@ border_security_system/
 
 | Setting | Default | Meaning |
 |---|---|---|
-| `PORT` | 5000 | server port (in `SERVER_URL`) |
+| `PORT` | 5000 | server port (the boards learn it automatically) |
+| `DISCOVERY_PORT` | 5005 | UDP port the boards use to find the laptop |
 | `DEVICE_KEY` | BSS-DEVICE-2026 | must equal firmware `DEVICE_KEY` |
-| `HARDWARE_KEYPAD` | False | default UID entry mode for a new install (`False` = laptop). Normally changed with the **UID entry** button |
+| `HARDWARE_KEYPAD` | True | default UID entry mode for a new install (`True` = ESP32 keypad). Normally changed with the **UID entry** button |
 | `SIMULATOR_ENABLED` | True | show the test panel |
 | `UID_LENGTH` | 6 | keypad digits (firmware `UID_LENGTH` too) |
 | `MAX_FINGER_SLOT` | 127 | sensor slots used |
@@ -339,7 +341,7 @@ border_security_system/
 
 | Symptom | Fix |
 |---|---|
-| LCD `Server offline` | app.py running? correct `SERVER_URL`/IP? firewall? same Wi-Fi? |
+| LCD `Finding laptop` / `Server offline` | START.bat running? same Wi-Fi? firewall allows Python on Public + Private? |
 | LCD blank | contrast pot; serial `i2c`; `LCD_ADDR` 0x3F |
 | `Fingerprint NOT FOUND` | swap TX/RX; 5V; common GND |
 | Keys not working / wrong keys | keypad ribbon on GPIO 32,33,25,26,27,14,12,13 in that order; serial `keyraw` shows rows/columns |

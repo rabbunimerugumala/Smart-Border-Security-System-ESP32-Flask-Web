@@ -52,7 +52,7 @@ echo [4/4] Test-compiling both sketches...
 echo.
 echo ==================================================================
 echo  DONE - board package and all libraries installed, both sketches compile.
-echo  Next: open Arduino IDE, set WIFI_SSID / WIFI_PASS / SERVER_URL, upload.
+echo  Next: open Arduino IDE, set WIFI_SSID / WIFI_PASS, upload.
 echo ==================================================================
 goto :end
 

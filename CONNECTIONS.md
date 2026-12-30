@@ -80,9 +80,22 @@ The keypad ribbon plugs into **8 neighbouring pins** on the left side (GPIO32 �
 
 ## 3. Keypad (no resistors)
 
-> The keypad is only used when the website's **UID entry** button is set to **ESP32 keypad**. In
-> **Laptop** mode (default) it isn't scanned at all, so it can stay connected or be removed.
-> If you remove it for good, you can also set `#define USE_KEYPAD 0` in the firmware.
+> **Test the keypad first:** upload `firmware/keypad_test/keypad_test.ino` (only the keypad is
+> needed). Serial Monitor (115200) prints every key, and the web page it prints shows a 4x4 grid
+> that turns green key by key. All 16 green and *Wiring problems: 0* = wiring correct.
+>
+> **Wrong keys (e.g. 2 gives C, 5 gives 9) or 1/4/7/0/#/D dead = the 8 wires are in the wrong
+> order** (often the ribbon connected from the other end). Fix the order to match the table below.
+> One press showing two keys = two wires touching.
+>
+> **One row dead (e.g. 7 8 9 C) and `keyraw` shows `Row levels ... 1101`?** That row's wire is
+> touching GND or loose. The firmware skips a stuck row, so the other 12 keys keep working.
+> Check the ESP32 pin alone: unplug the wire and type `pin 25` → `HIGH = pin OK` means the wire
+> or keypad is the problem, not the board. Re-seat or replace that jumper wire.
+
+> The UID is typed on this keypad (**ESP32 keypad** mode, the default). If you set the website's
+> **UID entry** button to **Laptop**, the keypad isn't scanned at all.
+> If you remove the keypad for good, you can also set `#define USE_KEYPAD 0` in the firmware.
 
 Hold the keypad face up. Ribbon pins, left → right:
 
@@ -189,8 +202,9 @@ Open Arduino **Serial Monitor at 115200** (line ending: *Newline*) and type:
 | `test` | each LED lights in order, beep, servo moves | check that LED's resistor / long leg |
 | `keyraw` | `Row levels ... 1111`, then each press prints `R? + C?` | ribbon on wrong pins or shifted by one |
 | `key` | every key prints the right character | ribbon reversed → turn it around |
+| `pin 25` | `HIGH = pin OK` (with the wire unplugged) | `LOW` = something on the board pulls it to GND |
 | `fp` | `Sensor OK, N templates stored` | sensor wiring |
-| `status` | `WiFi OK ... server OK` | Wi-Fi name/password, `SERVER_URL`, laptop firewall |
+| `status` | `WiFi OK ... server OK` | Wi-Fi name/password, START.bat running, laptop firewall |
 
 LCD should show **`Border CheckPost / Enter UID + #`**. Type digits → **`UID: 12345_`**.
 The website **Hardware** page should show **ESP32 Controller: ONLINE**.

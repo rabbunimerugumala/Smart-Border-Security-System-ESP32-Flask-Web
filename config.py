@@ -15,6 +15,9 @@ DB_PATH = os.path.join(INSTANCE_DIR, "border.db")          # SQLite database
 # ---- Server ----
 HOST = "0.0.0.0"          # listen on all interfaces so the ESP32 boards can reach it
 PORT = 5000               # [FIRMWARE] SERVER_URL uses this port
+# The ESP32 boards find this laptop by themselves (no IP in the firmware): they broadcast a
+# question on this UDP port and the laptop answers, signed with DEVICE_KEY.
+DISCOVERY_PORT = 5005     # [FIRMWARE] DISCOVERY_PORT must match
 
 # ---- Hardware link ----
 # [FIRMWARE] sent by both ESP32 boards as X-Device-Key. The repo is public, so set your own
@@ -24,12 +27,12 @@ MAIN_OFFLINE_AFTER = 6           # seconds without a poll -> ESP32 main shown of
 CAM_OFFLINE_AFTER = 30           # seconds without a heartbeat -> ESP32-CAM shown offline
 
 # ---- Where the UID is typed (step 1) ----
+# True  : (default) the person types the UID on the 4x4 keypad wired to the ESP32.
 # False : UID typed on the laptop (Border Checkpoint page: UID box + number pad). ESP32 keypad off.
-# True  : the person types the UID on the 4x4 keypad wired to the ESP32.
 # Normally switched with the "UID entry" button on the Checkpoint / Hardware page; the choice is
 # saved in instance/settings.json. This value is only the default for a fresh installation.
 # The ESP32 follows the mode automatically (no re-upload needed).
-HARDWARE_KEYPAD = False
+HARDWARE_KEYPAD = True
 SETTINGS_PATH = os.path.join(INSTANCE_DIR, "settings.json")
 
 # ---- Test panel ----

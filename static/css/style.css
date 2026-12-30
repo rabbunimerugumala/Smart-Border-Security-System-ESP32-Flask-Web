@@ -334,3 +334,17 @@ details.test summary { cursor: pointer; font-weight: 600; color: var(--muted); p
 .uid-mode button + button { border-left: 1px solid var(--border); }
 .uid-mode button.on { background: var(--blue); color: #fff; }
 .uid-mode button:not(.on):hover { background: var(--blue-soft); color: var(--navy); }
+
+/* Checkpoint action card: one pane per step */
+.act-card .pane { min-height: 260px; }
+.act-hint { display: flex; gap: 14px; align-items: center; padding: 14px; background: var(--blue-50, #eef4ff);
+  border: 1px solid #d6e2f5; border-radius: var(--radius); }
+.act-hint b { display: block; font-size: 16px; }
+.act-hint small { display: block; color: #5b6b80; margin-top: 4px; }
+.act-hint.big { min-height: 200px; justify-content: center; text-align: left; }
+.act-hint.big b { font-size: 19px; }
+.act-icon { font-size: 40px; line-height: 1; color: var(--blue, #1a56b8); flex: none; }
+.act-or { margin: 12px 0 8px; }
+.uid-stack { display: grid; gap: 10px; }
+.uid-stack .numpad { grid-template-columns: repeat(3, 1fr); }
+.uid-stack .uid-go { width: 100%; }

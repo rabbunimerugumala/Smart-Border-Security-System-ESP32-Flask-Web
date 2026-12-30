@@ -12,8 +12,8 @@ runs the website, face recognition and the database. Everything runs locally, wi
 |---|---|
 | 1 | Double-click **`SETUP.bat`**: installs everything (Python, packages, Arduino IDE, ESP32 board, libraries) |
 | 2 | Wire the hardware using **[CONNECTIONS.md](CONNECTIONS.md)** |
-| 3 | Double-click **`START.bat`**: starts the website and shows the laptop address |
-| 4 | Put Wi-Fi + laptop address in the 2 ESP32 files and upload (see [QUICK_START.md](QUICK_START.md)) |
+| 3 | Double-click **`START.bat`**: starts the website (the ESP32 boards find it automatically) |
+| 4 | Put the Wi-Fi name + password in the 2 ESP32 files and upload (see [QUICK_START.md](QUICK_START.md)) |
 
 Full step-by-step: **[QUICK_START.md](QUICK_START.md)**
 
@@ -43,7 +43,7 @@ Full step-by-step: **[QUICK_START.md](QUICK_START.md)**
 ### When something changes
 | File | Use it when |
 |---|---|
-| [CHANGE_LAPTOP_OR_WIFI.md](CHANGE_LAPTOP_OR_WIFI.md) | the **Wi-Fi or laptop changed**, or the LCD says *Server offline*: how to find the laptop IP and the 3 lines to update |
+| [CHANGE_LAPTOP_OR_WIFI.md](CHANGE_LAPTOP_OR_WIFI.md) | the **Wi-Fi or laptop changed**, or the LCD says *Finding laptop*: what to change (only Wi-Fi name/password) |
 
 ### Using the system
 | File | Use it when |

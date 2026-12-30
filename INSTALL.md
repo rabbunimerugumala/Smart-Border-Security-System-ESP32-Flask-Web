@@ -113,11 +113,11 @@ If the IDE asks "install dependencies too?", click **Install all**.
 | Partition Scheme | Default | Huge APP (3MB No OTA) |
 | Port | the COM port that appears when you plug in the board | |
 
-**5. Set Wi-Fi and laptop IP** in both `.ino` files (see [CHANGE_LAPTOP_OR_WIFI.md](CHANGE_LAPTOP_OR_WIFI.md)):
+**5. Set the Wi-Fi** in both `.ino` files. No laptop IP is needed (the boards find the laptop):
 ```cpp
 const char* WIFI_SSID  = "your-wifi";
 const char* WIFI_PASS  = "your-password";
-const char* SERVER_URL = "http://<laptop-ip>:5000";
+const char* SERVER_URL = "";          // keep empty = automatic
 ```
 
 **6. Upload** each board, then open **Tools → Serial Monitor** at **115200**.

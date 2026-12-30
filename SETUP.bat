@@ -81,8 +81,8 @@ echo.
 echo   Next steps:
 echo   1. Wire the hardware          - see CONNECTIONS.md
 echo   2. Start the website          - double-click START.bat
-echo   3. In both .ino files set WIFI_SSID, WIFI_PASS, SERVER_URL
-echo      (START.bat shows the SERVER_URL) - see CHANGE_LAPTOP_OR_WIFI.md
+echo   3. In both .ino files set WIFI_SSID and WIFI_PASS
+echo      (no IP needed - the boards find the laptop automatically)
 echo   4. Upload both sketches with Arduino IDE
 echo.
 echo   If Arduino IDE shows no COM port when the ESP32 is plugged in,

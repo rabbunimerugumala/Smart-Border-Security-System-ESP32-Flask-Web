@@ -23,28 +23,11 @@
 </div>
 
 <div class="steps" id="steps" style="margin-bottom:16px">
-  <div class="step"><div class="no">1</div><div><b>UID</b><small>{{ 'Keypad (ESP32)' if hw_keypad else 'Laptop entry' }}</small></div></div>
+  <div class="step"><div class="no">1</div><div><b>UID</b><small>{{ 'ESP32 keypad / laptop' if hw_keypad else 'Laptop entry' }}</small></div></div>
   <div class="step"><div class="no">2</div><div><b>Fingerprint</b><small>R307S sensor</small></div></div>
   <div class="step"><div class="no">3</div><div><b>Face</b><small>Laptop camera</small></div></div>
   <div class="step"><div class="no">4</div><div><b>QR Pass</b><small>ESP32-CAM</small></div></div>
 </div>
-
-{% if not hw_keypad %}
-<div class="card uid-entry hidden" id="uidCard">
-  <div class="card-h"><h2>Step 1 &middot; Enter UID</h2>
-    <span class="muted">{{ uid_len }} digits &middot; keyboard or number pad</span></div>
-  <div class="uid-row">
-    <input id="uidBox" class="uid-box mono" inputmode="numeric" autocomplete="off"
-           maxlength="{{ uid_len }}" placeholder="{{ '_' * uid_len }}" aria-label="UID">
-    <div class="numpad" id="numpad">
-      {% for k in ['1','2','3','4','5','6','7','8','9','C','0','<'] %}
-      <button type="button" class="btn ghost" data-k="{{ k }}">{{ {'C':'Clear','<':'&larr;'}.get(k, k)|safe }}</button>
-      {% endfor %}
-    </div>
-    <button class="btn green uid-go" id="uidGo" type="button">Verify UID</button>
-  </div>
-</div>
-{% endif %}
 
 <div class="grid-2">
   <div class="card">
@@ -54,18 +37,64 @@
     </div>
   </div>
 
-  <div class="card">
-    <div class="card-h"><h2>Face verification</h2><span class="muted" id="faceScore"></span></div>
-    <div class="cam">
-      <video id="video" playsinline muted></video>
-      <div class="guide"></div>
-      <div class="count" id="count"></div>
-      <div class="off" id="camOff">Camera is off.<br>Click "Start camera".</div>
-      <div class="cam-msg" id="camMsg">Face check starts automatically at step 3.</div>
+  <!-- One action card: shows only what the current step needs -->
+  <div class="card act-card">
+    <div class="card-h"><h2 id="actTitle">Step 1 &middot; Enter UID</h2><span class="muted" id="actNote"></span></div>
+
+    <div class="pane" id="paneUid">
+      {% if hw_keypad %}
+      <div class="act-hint">
+        <div class="act-icon">&#9000;</div>
+        <div><b>Type the UID on the ESP32 keypad, then press #</b>
+          <small>* deletes one digit &middot; C clears &middot; D cancels</small></div>
+      </div>
+      <p class="muted act-or">or type it here on the laptop:</p>
+      {% endif %}
+      <div class="uid-stack">
+        <input id="uidBox" class="uid-box mono" inputmode="numeric" autocomplete="off"
+               maxlength="{{ uid_len }}" placeholder="{{ '_' * uid_len }}" aria-label="UID">
+        <div class="numpad" id="numpad">
+          {% for k in ['1','2','3','4','5','6','7','8','9','C','0','<'] %}
+          <button type="button" class="btn ghost" data-k="{{ k }}">{{ {'C':'Clear','<':'&larr;'}.get(k, k)|safe }}</button>
+          {% endfor %}
+        </div>
+        <button class="btn green uid-go" id="uidGo" type="button">Verify UID</button>
+      </div>
     </div>
-    <div class="btn-row" style="margin-top:10px">
-      <button class="btn ghost" onclick="startCam()">Start camera</button>
-      <button class="btn green" id="faceBtn" onclick="verifyFace()" disabled>Verify face now</button>
+
+    <div class="pane hidden" id="paneFinger">
+      <div class="act-hint big">
+        <div class="act-icon">&#9757;</div>
+        <div><b>Place the registered finger on the fingerprint sensor</b>
+          <small id="fingerTries"></small></div>
+      </div>
+    </div>
+
+    <div class="pane hidden" id="paneFace">
+      <div class="cam">
+        <video id="video" playsinline muted></video>
+        <div class="guide"></div>
+        <div class="count" id="count"></div>
+        <div class="off" id="camOff">Starting camera...</div>
+        <div class="cam-msg" id="camMsg"></div>
+      </div>
+      <div class="btn-row" style="margin-top:10px">
+        <button class="btn green" id="faceBtn" onclick="verifyFace()" disabled>Verify face again</button>
+        <span class="muted" id="faceScore"></span>
+      </div>
+    </div>
+
+    <div class="pane hidden" id="paneQr">
+      <div class="act-hint big">
+        <div class="act-icon">&#9638;</div>
+        <div><b>Show the QR pass to the ESP32-CAM</b>
+          <small>Hold it 10&ndash;20 cm from the camera, flat and steady</small></div>
+      </div>
+    </div>
+
+    <div class="pane hidden" id="paneInfo">
+      <div class="act-hint big"><div class="act-icon" id="infoIcon">&#8987;</div>
+        <div><b id="infoText"></b><small id="infoSub"></small></div></div>
     </div>
   </div>
 </div>
@@ -112,7 +141,35 @@ const STAGE_INDEX = { UID: 0, Fingerprint: 1, Face: 2, QR: 3 };
 let lastStep = null, faceBusy = false;
 
 async function startCam() {
+  if (video.srcObject) return;
+  $("#camOff").textContent = "Starting camera...";
+  $("#camOff").classList.remove("hidden");
   if (await Cam.start(video)) $("#camOff").classList.add("hidden");
+  else $("#camOff").textContent = "Camera not available. Allow camera access in the browser.";
+}
+
+function stopCam() {
+  if (!video.srcObject) return;
+  Cam.stop(video);
+  video.srcObject = null;
+}
+
+// Show only the pane the current step needs (camera only during the face step)
+const PANES = { IDLE: "paneUid", GRANTED: "paneUid", DENIED: "paneUid",
+                WAITING_FINGER: "paneFinger", WAITING_FACE: "paneFace", WAITING_QR: "paneQr" };
+const TITLES = { paneUid: "Step 1 · Enter UID", paneFinger: "Step 2 · Fingerprint",
+                 paneFace: "Step 3 · Face verification", paneQr: "Step 4 · QR pass", paneInfo: "Please wait" };
+function showPane(d) {
+  const id = PANES[d.step] || "paneInfo";
+  document.querySelectorAll(".act-card .pane").forEach(el => el.classList.toggle("hidden", el.id !== id));
+  $("#actTitle").textContent = TITLES[id];
+  $("#actNote").textContent = id === "paneUid" ? UID_LEN + " digits" : "";
+  if (id === "paneFinger") $("#fingerTries").textContent = d.finger_tries_left + " tries left";
+  if (id === "paneInfo") {
+    $("#infoText").textContent = d.step === "ENROLL" ? "Fingerprint enrollment in progress" : d.message;
+    $("#infoSub").textContent = d.enroll ? d.enroll.message : "";
+  }
+  if (id !== "paneFace" && !faceBusy) stopCam();     // free the webcam outside the face step
 }
 
 function banner(d) {
@@ -184,20 +241,15 @@ async function poll() {
   const d = await api("/api/gate");
   if (!d.step) { $("#bBig").textContent = "Server not reachable"; return; }
   banner(d); steps(d); person(d); renderDevices($("#devs"), d.devices);
+  showPane(d);
   $("#faceBtn").disabled = d.step !== "WAITING_FACE" || faceBusy;
   if (d.step === "WAITING_FACE" && lastStep !== "WAITING_FACE" && !faceBusy) {
     $("#faceScore").textContent = "";
     verifyFace();                       // first attempt starts automatically
   }
-  if (d.step !== "WAITING_FACE" && !faceBusy) {
-    $("#camMsg").textContent = d.step === "IDLE" ? "Face check starts automatically at step 3." : "";
-  }
-  if (!HW_KEYPAD) {
-    const canType = ["IDLE", "GRANTED", "DENIED"].includes(d.step);
-    const card = $("#uidCard");
-    if (canType && card.classList.contains("hidden")) { card.classList.remove("hidden"); $("#uidBox").focus(); }
-    if (!canType) { card.classList.add("hidden"); $("#uidBox").value = ""; }
-  }
+  const canType = ["IDLE", "GRANTED", "DENIED"].includes(d.step);
+  if (canType && !["IDLE", "GRANTED", "DENIED"].includes(lastStep) && !HW_KEYPAD) $("#uidBox").focus();
+  if (!canType) $("#uidBox").value = "";
   lastStep = d.step;
 }
 
@@ -213,7 +265,7 @@ async function resetGate() {
   poll();
 }
 
-// ---- laptop UID entry (HARDWARE_KEYPAD = False) ----
+// ---- laptop UID entry (always available; the only way when UID entry = Laptop) ----
 async function submitUid() {
   const box = $("#uidBox"), uid = box.value.trim();
   if (uid.length !== UID_LEN) { toast(`UID must be ${UID_LEN} digits`, "error"); box.focus(); return; }
@@ -224,7 +276,7 @@ async function submitUid() {
   toast(r.msg, r.ok ? "success" : "error");
   poll();
 }
-if (!HW_KEYPAD) {
+{
   const box = $("#uidBox");
   box.addEventListener("input", () => { box.value = box.value.replace(/\D/g, "").slice(0, UID_LEN); });
   box.addEventListener("keydown", e => { if (e.key === "Enter") submitUid(); });
@@ -238,7 +290,6 @@ if (!HW_KEYPAD) {
   });
 }
 
-startCam();
 poll();
 setInterval(poll, 800);
 </script>
