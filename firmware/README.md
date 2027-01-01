@@ -5,7 +5,7 @@ Smart Border Security System.
 
 | Sketch | Board | Job |
 |---|---|---|
-| `esp32_main_controller/esp32_main_controller.ino` | ESP32 DevKit V1 (30-pin) | Keypad (UID), R307S fingerprint, 16x2 LCD, 3 LEDs (yellow/green/red), buzzer, servo gate, fingerprint enrollment |
+| `esp32_main_controller/esp32_main_controller.ino` | ESP32 DevKit V1 (30-pin) | Keypad (UID), R307S fingerprint, 16x2 LCD, 3 LEDs (2 green + 1 red, no resistors), buzzer, servo gate, fingerprint enrollment |
 | `esp32_cam_qr/esp32_cam_qr.ino` | AI-Thinker ESP32-CAM | Reads the QR pass (step 4) and sends it to the laptop |
 
 Both boards talk to the Flask server on the laptop over Wi-Fi using HTTP + JSON.
@@ -91,13 +91,13 @@ const uint32_t POLL_MS      = 300;   // how often the server is polled
 | LCD SCL | 22 | I2C | default I2C pins |
 | Keypad R1, R2, R3, R4 | 32, 33, 4, 26 | in, **internal pull-up** | no external resistors needed |
 | Keypad C1, C2, C3, C4 | 27, 14, 12, 13 | out (open-drain style) | the 8 keypad pins sit side by side on the left header → straight ribbon |
-| LED Yellow (step OK) | 23 | out | flashes + beep for every passed step |
-| LED Granted (green) | 2 | out | strapping pin but LOW at boot is correct (LED to GND keeps it LOW) |
-| LED Denied (red) | 15 | out | strapping pin; the LED keeps it LOW at boot (only silences the boot log) |
-| Buzzer | 5 | out | strapping pin, harmless here (may chirp once at boot) |
+| LED Green STEP | 23 | out (low drive, no resistor) | flashes 1.2 s + beep for every passed step |
+| LED Green GRANTED | 2 | out (low drive, no resistor) | strapping pin but LOW at boot is correct (LED to GND keeps it LOW) |
+| LED Red DENIED | 15 | out (low drive, no resistor) | strapping pin; the LED keeps it LOW at boot (only silences the boot log) |
+| Buzzer (direct, + to pin) | 5 | out (full drive) | strapping pin, harmless here (may chirp once at boot) |
 | Servo signal | 16 | out (PWM via LEDC) | free |
 
-**Pins not used:** GPIO0 (BOOT button), GPIO1/3 (USB serial), GPIO6-11 (internal flash); 34, 36, 39 are free.
+**Pins not used:** GPIO0 (BOOT button), GPIO1/3 (USB serial), GPIO6-11 (internal flash); 18, 19, 25, 34, 36, 39 are free.
 GPIO12 is a keypad column: it floats LOW at power-on, which the boot needs, so **don't hold a key while powering on**.
 
 ### 3.2 Program structure
@@ -196,25 +196,20 @@ Every progress report returns `{"continue": true/false}`. If the operator presse
 website, the next report returns `false` and the ESP32 stops. Every wait has a timeout, so nothing hangs.
 
 ### 3.7 Outputs: what the person sees and hears
-**LEDs (stage progress):**
+**LEDs (3, no resistors):**
 
-| State | UID | Finger | Face | QR | Green | Red |
-|---|---|---|---|---|---|---|
-| IDLE | ○ | ○ | ○ | ○ | ○ | ○ |
-| WAITING_FINGER | ● | ○ | ○ | ○ | ○ | ○ |
-| WAITING_FACE | ● | ● | ○ | ○ | ○ | ○ |
-| WAITING_QR | ● | ● | ● | ○ | ○ | ○ |
-| GRANTED | ● | ● | ● | ● | ● | ○ |
-| DENIED | ○ | ○ | ○ | ○ | ○ | ● |
-| ENROLL | ○ | blink | ○ | ○ | ○ | ○ |
-| Server unreachable | | | | | | slow blink |
+| LED | Pin | What it does |
+|---|---|---|
+| STEP green | 23 | flashes 1.2 s + beep each time a step passes (UID, finger, face, QR); blinks = place finger / enrolling |
+| GRANTED green | 2 | ON = ACCESS GRANTED (gate opens) |
+| DENIED red | 15 | ON = a step failed / ACCESS DENIED; short flash = finger not matched; slow blink = server unreachable |
 
 **Buzzer:**
 
 | Sound | Meaning |
 |---|---|
 | tiny click | key pressed |
-| 1 short beep | UID accepted, place finger |
+| 1 beep + STEP green flash | a step passed (UID, finger, face, QR) |
 | 2 quick beeps | finger not matched (try again) |
 | 2 beeps | ACCESS GRANTED (gate opens) / enrollment saved |
 | 3 long beeps | ACCESS DENIED / enrollment failed |

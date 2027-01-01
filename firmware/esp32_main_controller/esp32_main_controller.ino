@@ -4,9 +4,9 @@
  *  Board : ESP32 DevKit V1 (30-pin, ESP-WROOM-32)
  * ===================================================================
  *  Connected parts : R307S fingerprint, 4x4 keypad, 16x2 I2C LCD,
- *                    3 LEDs (yellow / green / red), active buzzer, SG90 servo (gate)
- *  LEDs   : YELLOW flashes + beep each time a step passes (UID, finger, face, QR)
- *           GREEN = all steps passed (gate opens)   RED = a step failed
+ *                    3 LEDs (2 green + 1 red, no resistors), buzzer, SG90 servo (gate)
+ *  LEDs   : STEP green (GPIO23) flashes + beep each time a step passes (UID, finger, face, QR)
+ *           GRANTED green (GPIO2) = all steps passed (gate opens)   RED (GPIO15) = a step failed
  *  The laptop (Flask app.py) is the "brain". This board:
  *    - polls the laptop ~3 times per second and mirrors the state on LCD/LEDs
  *    - sends the UID typed on the keypad
@@ -39,6 +39,7 @@
 #include <LiquidCrystal_I2C.h>
 #include <Adafruit_Fingerprint.h>
 #include <ESP32Servo.h>
+#include <driver/gpio.h>
 
 // ===================== 1. SETTINGS - EDIT THESE =====================
 const char* WIFI_SSID  = "YOUR_WIFI_NAME";
@@ -68,12 +69,13 @@ const uint32_t POLL_MS      = 300;
 // 16x2 LCD with PCF8574 I2C backpack
 #define PIN_SDA     21
 #define PIN_SCL     22
-// LEDs (each: GPIO -> 220 ohm -> LED anode, LED cathode -> GND)
-#define LED_YELLOW  23   // flashes once for every step that passes
-#define LED_GRANTED  2   // green = ACCESS GRANTED (also the on-board blue LED)
+// LEDs: GPIO -> LED long leg (+), short leg (-) -> GND. NO resistor needed: the pins are set
+// to a low drive current in setup(). (A 220 ohm resistor in series is optional.)
+#define LED_STEP    23   // STEP green: flashes once for every step that passes
+#define LED_GRANTED  2   // GRANTED green = ACCESS GRANTED (also the on-board blue LED)
 #define LED_DENIED  15   // red   = a step failed / ACCESS DENIED
 // Outputs
-#define PIN_BUZZER   5   // active buzzer (through NPN transistor)
+#define PIN_BUZZER   5   // active buzzer: + to GPIO5, - to GND (pin set to full drive current)
 #define PIN_SERVO   16   // SG90 signal
 // 4x4 keypad: 8 wires in a row on the LEFT header (D32 ... D13), no resistors needed.
 // Rows use the ESP32's internal pull-ups. Do not hold a key while powering on.
@@ -128,6 +130,14 @@ void showTemp(const String& a, const String& b, uint32_t ms) {
   tempUntil = millis() + ms;
 }
 
+// LEDs without a resistor: weak drive (~10 mA) protects LED + pin. Buzzer direct: strongest drive.
+void applyDrive() {
+  gpio_set_drive_capability((gpio_num_t)LED_STEP,  GPIO_DRIVE_CAP_1);
+  gpio_set_drive_capability((gpio_num_t)LED_GRANTED, GPIO_DRIVE_CAP_1);
+  gpio_set_drive_capability((gpio_num_t)LED_DENIED,  GPIO_DRIVE_CAP_1);
+  gpio_set_drive_capability((gpio_num_t)PIN_BUZZER,  GPIO_DRIVE_CAP_3);
+}
+
 void beep(int ms) {
   digitalWrite(PIN_BUZZER, HIGH); delay(ms); digitalWrite(PIN_BUZZER, LOW);
 }
@@ -137,7 +147,7 @@ void beepPattern(int n, int onMs, int offMs) {
 }
 
 void setStageLeds(const String& s) {
-  digitalWrite(LED_YELLOW, LOW);
+  digitalWrite(LED_STEP, LOW);
   digitalWrite(LED_GRANTED, s == "GRANTED");
   digitalWrite(LED_DENIED,  s == "DENIED");
 }
@@ -335,8 +345,8 @@ void onStateChange(const String& newStep, long newSeq) {
     bool stepPassed = (prev == "IDLE" || prev == "GRANTED" || prev == "DENIED" || prev == "BOOT")
                         ? step == "WAITING_FINGER"                     // UID accepted
                         : (prev.startsWith("WAITING_") && step.startsWith("WAITING_")) || step == "GRANTED";
-    if (stepPassed) {                   // yellow flash + beep for every passed step
-      digitalWrite(LED_YELLOW, HIGH); beep(250); delay(250); digitalWrite(LED_YELLOW, LOW);
+    if (stepPassed) {                   // STEP green flash + beep for every passed step
+      digitalWrite(LED_STEP, HIGH); beep(300); delay(900); digitalWrite(LED_STEP, LOW);   // 1.2 s, easy to see
     }
     if (step == "GRANTED") { openGate(); delay(150); beepPattern(2, 500, 200); }   // 2 long beeps
     else if (step == "DENIED") beepPattern(3, 500, 200);                          // 3 long beeps
@@ -361,7 +371,7 @@ bool waitFingerPlaced(uint32_t timeoutMs) {
   uint32_t t = millis();
   while (millis() - t < timeoutMs) {
     if (finger.getImage() == FINGERPRINT_OK) return true;
-    digitalWrite(LED_YELLOW, (millis() / 250) % 2);   // yellow blinks: place finger
+    digitalWrite(LED_STEP, (millis() / 250) % 2);   // STEP green blinks: place finger
     delay(60);
   }
   return false;
@@ -529,7 +539,7 @@ void handleKey(char k) {
 // ===================== 11. SERIAL DEBUG COMMANDS =====================
 void selfTest() {
   Serial.println("[TEST] LEDs, buzzer, servo");
-  const int leds[] = {LED_YELLOW, LED_GRANTED, LED_DENIED};
+  const int leds[] = {LED_STEP, LED_GRANTED, LED_DENIED};
   for (int pin : leds) { digitalWrite(pin, HIGH); delay(400); digitalWrite(pin, LOW); }
   beep(300);
   gateServo.write(SERVO_OPEN); delay(800); gateServo.write(SERVO_CLOSED);
@@ -550,8 +560,8 @@ void handleSerial() {
   } else if (cmd == "test") {
     selfTest();
   } else if (cmd == "leds") {                  // all LEDs ON 10 s, then each one alone 3 s
-    const int pins[] = {LED_YELLOW, LED_GRANTED, LED_DENIED};
-    const char* names[] = {"YELLOW", "GREEN", "RED"};
+    const int pins[] = {LED_STEP, LED_GRANTED, LED_DENIED};
+    const char* names[] = {"STEP green", "GRANTED green", "RED"};
     Serial.println("[LEDS] ALL ON for 10 s - look which one is dark");
     for (int pin : pins) digitalWrite(pin, HIGH);
     delay(10000);
@@ -640,8 +650,9 @@ void setup() {
   delay(200);
   Serial.println("\n=== Border Security - ESP32 Main Controller ===");
 
-  const int outs[] = {LED_YELLOW, LED_GRANTED, LED_DENIED, PIN_BUZZER};
+  const int outs[] = {LED_STEP, LED_GRANTED, LED_DENIED, PIN_BUZZER};
   for (int pin : outs) { pinMode(pin, OUTPUT); digitalWrite(pin, LOW); }
+  applyDrive();
 #if USE_KEYPAD
   keypadPinsInit();
   keyQueue = xQueueCreate(16, sizeof(char));
@@ -703,7 +714,7 @@ void loop() {
   // Slow red blink when the server cannot be reached
   if (!serverOk) digitalWrite(LED_DENIED, (millis() / 700) % 2);
   else if (step != "DENIED") digitalWrite(LED_DENIED, LOW);
-  if (step == "ENROLL") digitalWrite(LED_YELLOW, (millis() / 300) % 2);
+  if (step == "ENROLL") digitalWrite(LED_STEP, (millis() / 300) % 2);
 
   render();
   handleSerial();

@@ -109,16 +109,16 @@ Details: [docs/SYSTEM_DESIGN.md](SYSTEM_DESIGN.md).
    IDLE  "Enter UID + #"
      │ 1. person types UID on keypad  → server: valid? registered? active?
      ▼                                  laptop shows details (no photo / no QR)
-   WAITING_FINGER  yellow flash + beep (3 tries, 60 s)
+   WAITING_FINGER  STEP green flash + beep (3 tries, 60 s)
      │ 2. finger on R307S → matched slot == person's slot?
      ▼
-   WAITING_FACE    yellow flash + beep (3 tries, 60 s)
+   WAITING_FACE    STEP green flash + beep (3 tries, 60 s)
      │ 3. laptop webcam auto-captures → MediaPipe + LBPH match?
      ▼
-   WAITING_QR      yellow flash + beep (60 s)
+   WAITING_QR      STEP green flash + beep (60 s)
      │ 4. QR pass shown to ESP32-CAM → same UID + valid signature?
      ▼
-   GRANTED  yellow flash, then GREEN, 2 long beeps, servo opens 5 s ──► back to IDLE after 6 s
+   GRANTED  STEP green flash, then GRANTED green, 2 long beeps, servo opens 5 s ──► back to IDLE after 6 s
 
    Any failure ──► DENIED: RED LED, 3 beeps, reason on LCD + website, logged
    Keypad D = cancel · website "Reset checkpoint"
@@ -137,8 +137,8 @@ Details: [docs/SYSTEM_DESIGN.md](SYSTEM_DESIGN.md).
 | R307S fingerprint sensor | 1 | factor 2 |
 | 4x4 membrane keypad | 1 | factor 1 (UID) |
 | 16x2 LCD + I2C backpack | 1 | instructions |
-| LEDs: 4 stage + 1 green + 1 red, 6 × 220 Ω | 6 | progress / result |
-| Active buzzer + BC547 + 1 kΩ | 1 | audio feedback |
+| LEDs: 2 green (STEP, GRANTED) + 1 red, no resistors | 3 | progress / result |
+| Active buzzer (direct, no transistor) | 1 | audio feedback |
 | SG90 servo | 1 | gate barrier |
 | 470 µF + 100 µF capacitors | 2 | servo / CAM supply |
 | 5V 2A adapter(s) + MB102 | 1-2 | power |
@@ -152,10 +152,10 @@ Details: [docs/SYSTEM_DESIGN.md](SYSTEM_DESIGN.md).
 | **LCD I2C** | SDA / SCL | **GPIO21 / GPIO22** | 5V, GND |
 | **Keypad rows** | R1 R2 R3 R4 (ribbon 1-4) | **GPIO32, 33, 4, 26** (internal pull-ups, no resistors) | – |
 | **Keypad cols** | C1 C2 C3 C4 (ribbon 5-8) | **GPIO27, 14, 12, 13** | – |
-| **LED Yellow (step OK)** | anode via 220 Ω | **GPIO23** | cathode GND |
-| **LED Green** | anode via 220 Ω | **GPIO2** | cathode GND |
-| **LED Red** | anode via 220 Ω | **GPIO15** | cathode GND |
-| **Buzzer** | via NPN (1 kΩ base) | **GPIO5** | 5V |
+| **LED Green STEP** | long leg (no resistor) | **GPIO23** | short leg GND |
+| **LED Green GRANTED** | long leg (no resistor) | **GPIO2** | short leg GND |
+| **LED Red DENIED** | long leg (no resistor) | **GPIO15** | short leg GND |
+| **Buzzer** | + (direct) | **GPIO5** | − to GND |
 | **Servo SG90** | signal (orange) | **GPIO16** | 5V rail + 470 µF, GND |
 
 **ESP32-CAM:** 5V (own 2A supply + 100 µF) and GND (common). Everything else is on-board.
@@ -231,9 +231,9 @@ Complete firmware explanation: [firmware/README.md](../firmware/README.md).
 
 | Output | Meaning |
 |---|---|
-| Yellow LED flash + beep | one step passed: UID ✓ / Finger ✓ / Face ✓ / QR ✓ |
-| Yellow LED blinking | place your finger on the sensor |
-| Green LED + 2 long beeps + gate opens | ACCESS GRANTED |
+| STEP green LED flash (1.2 s) + beep | one step passed: UID ✓ / Finger ✓ / Face ✓ / QR ✓ |
+| STEP green LED blinking | place your finger on the sensor |
+| GRANTED green LED + 2 long beeps + gate opens | ACCESS GRANTED |
 | Red LED + 3 long beeps | a step failed → ACCESS DENIED (reason on LCD) |
 | Red LED short flash + 2 beeps | fingerprint not matched, try again |
 | Red LED slow blink | laptop server not reachable |

@@ -44,10 +44,10 @@
       <tr><td data-label="Component">16x2 LCD (I2C)</td><td data-label="Pin">SDA / SCL</td><td data-label="ESP32">GPIO21 / GPIO22</td><td data-label="Power">5V, GND</td></tr>
       <tr><td data-label="Component">4x4 keypad rows</td><td data-label="Pin">R1 R2 R3 R4</td><td data-label="ESP32">GPIO32, 33, 4, 26 (internal pull-ups)</td><td data-label="Power">-</td></tr>
       <tr><td data-label="Component">4x4 keypad columns</td><td data-label="Pin">C1 C2 C3 C4</td><td data-label="ESP32">GPIO27, 14, 12, 13</td><td data-label="Power">-</td></tr>
-      <tr><td data-label="Component">LED Yellow (flashes for every passed step)</td><td data-label="Pin">Anode via 220&Omega;</td><td data-label="ESP32">GPIO23</td><td data-label="Power">Cathode GND</td></tr>
-      <tr><td data-label="Component">LED Granted (green)</td><td data-label="Pin">Anode via 220&Omega;</td><td data-label="ESP32">GPIO2</td><td data-label="Power">Cathode GND</td></tr>
-      <tr><td data-label="Component">LED Denied (red)</td><td data-label="Pin">Anode via 220&Omega;</td><td data-label="ESP32">GPIO15</td><td data-label="Power">Cathode GND</td></tr>
-      <tr><td data-label="Component">Buzzer (active)</td><td data-label="Pin">I/O (via NPN)</td><td data-label="ESP32">GPIO5</td><td data-label="Power">5V, GND</td></tr>
+      <tr><td data-label="Component">LED Green STEP (flashes for every passed step)</td><td data-label="Pin">Long leg, no resistor</td><td data-label="ESP32">GPIO23</td><td data-label="Power">Cathode GND</td></tr>
+      <tr><td data-label="Component">LED Green GRANTED</td><td data-label="Pin">Long leg, no resistor</td><td data-label="ESP32">GPIO2</td><td data-label="Power">Cathode GND</td></tr>
+      <tr><td data-label="Component">LED Red DENIED</td><td data-label="Pin">Long leg, no resistor</td><td data-label="ESP32">GPIO15</td><td data-label="Power">Cathode GND</td></tr>
+      <tr><td data-label="Component">Buzzer (active)</td><td data-label="Pin">+ (direct, no transistor)</td><td data-label="ESP32">GPIO5</td><td data-label="Power">&minus; to GND</td></tr>
       <tr><td data-label="Component">Servo SG90 (gate)</td><td data-label="Pin">Signal (orange)</td><td data-label="ESP32">GPIO16</td><td data-label="Power">5V external, GND common</td></tr>
     </tbody>
   </table>

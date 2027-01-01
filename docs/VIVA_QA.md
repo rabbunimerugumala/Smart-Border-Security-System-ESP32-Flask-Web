@@ -57,7 +57,7 @@ input) the input-only GPIO35.
 **Q10. Which pins did you avoid and why?**
 GPIO 0, 2, 5, 12, 15 are boot-strapping pins (their level at reset selects boot mode / flash voltage).
 GPIO0 (BOOT button) is unused. The others are used only where the boot level stays correct: GPIO2 and
-GPIO15 drive LEDs (pulled LOW), GPIO5 drives the buzzer transistor, and GPIO12 is a keypad column
+GPIO15 drive LEDs (pulled LOW), GPIO5 drives the buzzer, and GPIO12 is a keypad column
 that floats LOW at power-on (so don't hold a key while switching on). GPIO1/3 (USB serial) and
 6-11 (internal flash) are never used.
 GPIO 1/3 are USB serial, 6-11 are connected to internal flash.
@@ -70,17 +70,19 @@ PCF8574 drives the LCD's parallel pins. Address 0x27 or 0x3F.
 PWM at 50 Hz. A 0.5 ms pulse ≈ 0°, a 2.4 ms pulse ≈ 180°. The ESP32's LEDC hardware PWM generates it
 (ESP32Servo library). 0° = closed, 90° = open for 5 s.
 
-**Q13. Why a transistor for the buzzer?**
-The buzzer is 5V/~30 mA. A GPIO gives 3.3V. The NPN transistor switches the buzzer from the 5V rail, so the
-GPIO only supplies the small base current (through 1 kΩ).
+**Q13. Why no transistor for the buzzer?**
+An active buzzer draws only ~20-30 mA and beeps at 3.3V. The firmware sets GPIO5 to the strongest drive
+level (`GPIO_DRIVE_CAP_3`, up to ~40 mA), so the pin drives it directly: + to GPIO5, − to GND.
 
 **Q14. Power design?**
-5V 2A adapter → 5V rail for ESP32 (VIN), sensor, LCD, buzzer, servo. Separate 5V supply for the
+5V 2A adapter → 5V rail for ESP32 (VIN), sensor, LCD, servo. Separate 5V supply for the
 ESP32-CAM. Common ground. 470 µF on the servo and 100 µF on the ESP32-CAM absorb current spikes that
 otherwise cause brown-out resets. Peak main-rail current ≈ 1.2 A.
 
-**Q15. LED current?**
-(3.3 V − ~2 V LED drop) / 220 Ω ≈ 6 mA, well within GPIO limits.
+**Q15. LED current without a resistor?**
+The firmware calls `gpio_set_drive_capability(pin, GPIO_DRIVE_CAP_1)` on the LED pins. This weakens the
+pin's output driver, so it limits the current itself (about 5-10 mA), safe for the LED and the pin.
+A 220 Ω resistor ((3.3 − 2) / 220 ≈ 6 mA) can still be added, but it is not needed.
 
 ## C. Software & communication
 **Q16. How do the ESP32 and laptop communicate?**

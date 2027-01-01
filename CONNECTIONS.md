@@ -3,7 +3,8 @@
 This is the **final, working wiring** for the Smart Border Security System.
 It matches the current firmware (`firmware/esp32_main_controller/esp32_main_controller.ino`).
 
-> ✅ **Keypad: 8 wires only, NO resistors.** The ESP32's built-in pull-ups are used.
+> ✅ **No resistors and no transistor anywhere.** Keypad uses the built-in pull-ups; LEDs and buzzer
+> connect straight to the pins (the firmware limits each pin's current).
 > ✅ Every pin is used once. No pin conflicts.
 > ⚠️ Don't hold a keypad key while switching the board on (GPIO12 is a boot pin).
 
@@ -29,19 +30,20 @@ It matches the current firmware (`firmware/esp32_main_controller/esp32_main_cont
 | 14 | | pin 6 (C2) | **GPIO14** | none | – |
 | 15 | | pin 7 (C3) | **GPIO12** | none | – |
 | 16 | | pin 8 (C4) | **GPIO13** | none | – |
-| 17 | **LED Yellow: step OK** (flashes for every passed step) | + (long leg) | **GPIO23** | 220 Ω in series | – leg → GND |
-| 21 | **LED Green: all steps passed** | + (long leg) | **GPIO2** | 220 Ω in series | – leg → GND |
-| 22 | **LED Red: a step failed** | + (long leg) | **GPIO15** | 220 Ω in series | – leg → GND |
-| 23 | **Buzzer** | signal (through transistor, see §4) | **GPIO5** | 1 kΩ + BC547 | **5V** |
+| 17 | **LED Green #1 "STEP"** (flashes for every passed step) | + (long leg) | **GPIO23** | none | – leg → GND |
+| 21 | **LED Green #2 "GRANTED"** (all steps passed) | + (long leg) | **GPIO2** | none | – leg → GND |
+| 22 | **LED Red "DENIED"** (a step failed) | + (long leg) | **GPIO15** | none | – leg → GND |
+| 23 | **Buzzer** | + (long leg / red wire) | **GPIO5** | none | – → GND |
 | 24 | **Servo SG90** | orange (signal) | **GPIO16** | – | – |
 | 25 | | red (+) | – | 470 µF across 5V–GND | **5V** |
 | 26 | | brown (–) | – | – | GND |
 | 27 | **ESP32 itself** | VIN | – | – | **5V** |
 | 28 | | GND | – | – | GND |
 
-LEDs: use **220 Ω** for red / yellow / normal green. For **blue or white** LEDs use **100 Ω** (they are dim at 3.3V with 220 Ω).
+LEDs and buzzer: **no resistor, no transistor.** The firmware sets a low drive current on the LED pins
+(`applyDrive()`), so the LED is safe. A 220 Ω resistor in series is optional (a bit dimmer).
 
-**Free pins left:** GPIO 34, 36, 39 (input only, not needed).
+**Free pins left:** GPIO 18, 19, 25, and 34, 36, 39 (input only).
 
 ---
 
@@ -52,18 +54,18 @@ Board held with the **USB connector at the bottom** and the antenna at the top:
 ```
                 LEFT SIDE                              RIGHT SIDE
              ┌──────────────┐                     ┌──────────────────────┐
-         EN  │ (not used)   │              GPIO23 │ LED Yellow (step OK) │
+         EN  │ (not used)   │              GPIO23 │ LED Green STEP       │
      GPIO36  │ free         │              GPIO22 │ LCD SCL              │
      GPIO39  │ free         │              TX0    │ (USB - don't use)    │
      GPIO34  │ free         │              RX0    │ (USB - don't use)    │
      GPIO35  │ R307S TX     │              GPIO21 │ LCD SDA              │
      GPIO32  │ KEYPAD pin 1 │ ┐            GPIO19 │ free                 │
      GPIO33  │ KEYPAD pin 2 │ │            GPIO18 │ free                 │
-     GPIO4   │ KEYPAD pin 3 │ │            GPIO5  │ Buzzer (via BC547)   │
+     GPIO4   │ KEYPAD pin 3 │ │            GPIO5  │ Buzzer +             │
      GPIO26  │ KEYPAD pin 4 │ │ 8 keypad   GPIO17 │ R307S RX             │
      GPIO27  │ KEYPAD pin 5 │ │ wires in   GPIO16 │ Servo signal         │
      GPIO14  │ KEYPAD pin 6 │ │ a row      GPIO25 │ free                 │
-     GPIO12  │ KEYPAD pin 7 │ │            GPIO2  │ LED Green            │
+     GPIO12  │ KEYPAD pin 7 │ │            GPIO2  │ LED Green GRANTED    │
      GPIO13  │ KEYPAD pin 8 │ ┘            GPIO15 │ LED Red              │
      GND     │ GND rail     │              GND    │ GND rail             │
      VIN     │ 5V rail      │              3V3    │ (not used)           │
@@ -117,21 +119,16 @@ If keys print wrong characters, your keypad's ribbon order is reversed (some are
 
 ## 4. Small circuits
 
-**LED (×6)**
+**LED (×3: green STEP, green GRANTED, red)**
 ```
-GPIO ──[220 Ω]──►|── GND        (long leg toward the resistor)
+GPIO ──►|── GND        (long leg to the GPIO, short leg / flat side to GND, no resistor)
 ```
 
-**Buzzer (bare 2-pin active buzzer)**
+**Buzzer (active buzzer, direct)**
 ```
-GPIO5 ──[1 kΩ]──┬── B  (BC547)          5V ── Buzzer (+)
-                │   C ──────────────────────── Buzzer (–)
-              [10 kΩ]   E ── GND
-                │
-               GND       (10 kΩ is optional: keeps the buzzer quiet at boot)
+GPIO5 ── Buzzer (+)      Buzzer (–) ── GND       (no transistor, no resistor)
 ```
-BC547 pins: flat side facing you, legs down → **C B E**.
-**3-pin buzzer module instead:** VCC → 5V, GND → GND, I/O → GPIO5 (no transistor, no resistor).
+Use an **active** buzzer (sealed black bottom). A 3-pin buzzer module also works: VCC → 5V, GND → GND, I/O → GPIO5.
 
 **Servo capacitor**
 ```
@@ -162,7 +159,6 @@ Nothing else is wired. The camera, its LED and Wi-Fi are on the board.
 5V 2A adapter ──► MB102 (set to 5V) ──► 5V rail ──┬── ESP32 VIN
                                                   ├── R307S VCC
                                                   ├── LCD VCC
-                                                  ├── Buzzer +
                                                   └── Servo red (+470 µF)
 
 5V 2A adapter #2 ──► ESP32-CAM 5V (+100 µF)
@@ -178,14 +174,13 @@ ALL GND CONNECTED TOGETHER (ESP32, ESP32-CAM, R307S, LCD, servo, buzzer, MB102)
 
 | Part | Qty | Used for |
 |---|---|---|
-| Resistor 220 Ω | 6 | LEDs (100 Ω for blue/white LEDs) |
-| Resistor 1 kΩ | 1 | buzzer transistor base |
-| Resistor 10 kΩ | 1 | buzzer quiet at boot (optional) |
-| BC547 / 2N2222 transistor | 1 | buzzer (not needed for a 3-pin buzzer module) |
+| LED 5 mm green | 2 | STEP (GPIO23) and GRANTED (GPIO2) |
+| LED 5 mm red | 1 | DENIED (GPIO15) |
+| Active buzzer | 1 | GPIO5 |
 | Capacitor 470 µF 16V | 1 | servo |
 | Capacitor 100 µF 16V | 1 | ESP32-CAM |
 
-**No resistors for:** keypad, R307S, LCD, servo, ESP32-CAM.
+**No resistors or transistor needed:** keypad, LEDs, buzzer, R307S, LCD, servo, ESP32-CAM.
 
 ---
 
@@ -197,7 +192,8 @@ Open Arduino **Serial Monitor at 115200** (line ending: *Newline*) and type:
 |---|---|---|
 | *(boot log)* | `[FP] R307S detected` | swap R307S TX/RX, check 5V |
 | `i2c` | `I2C device at 0x27` (or 0x3F) | check SDA/SCL; set `LCD_ADDR` |
-| `test` | each LED lights in order, beep, servo moves | check that LED's resistor / long leg |
+| `test` | each LED lights in order, beep, servo moves | LED reversed (long leg to GPIO) or short leg not on GND |
+| `leds` | all 3 LEDs on 10 s, then STEP, GRANTED, RED alone 3 s each | the dark one: turn it around / new LED |
 | `keyraw` | `Row levels ... 1111`, then each press prints `R? + C?` | ribbon on wrong pins or shifted by one |
 | `key` | every key prints the right character | ribbon reversed → turn it around |
 | `pin 4` | `HIGH = pin OK` (with the wire unplugged) | `LOW` = something on the board pulls it to GND |
@@ -220,5 +216,7 @@ If you wired the board earlier, move only these:
 | Buzzer | GPIO27 | **GPIO5** |
 | Servo signal | GPIO13 | **GPIO16** |
 | Red LED | GPIO14 | **GPIO15** |
+| LEDs 1–4 (23, 19, 18, 4) + QR LED | 4 stage LEDs | **one green STEP LED on GPIO23** |
+| LED / buzzer resistors, BC547 | 220 Ω, 1 kΩ + BC547 | **removed (direct wiring)** |
 
-Unchanged: R307S RX (17), LCD (21, 22), LEDs 1–4 (23, 19, 18, 4), green LED (2), power.
+Unchanged: R307S RX (17), LCD (21, 22), green GRANTED LED (2), power.

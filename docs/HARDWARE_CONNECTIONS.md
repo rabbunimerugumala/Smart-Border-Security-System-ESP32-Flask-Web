@@ -21,13 +21,10 @@ per-component wiring, power design, assembly order, and how to test each part.
 | 4 | R307S fingerprint module | 1 | UART, 57600 baud, 1000 templates |
 | 5 | 4x4 membrane keypad | 1 | 8-pin ribbon |
 | 6 | 16x2 LCD + PCF8574 I2C backpack | 1 | address 0x27 or 0x3F |
-| 7 | 5 mm LED blue/yellow | 4 | stage indicators |
-| 8 | 5 mm LED green | 1 | ACCESS GRANTED |
-| 9 | 5 mm LED red | 1 | ACCESS DENIED |
-| 10 | Resistor 220 Ω | 6 | LED current limiting |
-| 11 | Resistor 1 kΩ | 1 | transistor base |
-| 12 | NPN transistor BC547 / 2N2222 | 1 | buzzer driver |
-| 13 | Active buzzer 5V | 1 | (or 3-pin buzzer module) |
+| 7 | 5 mm LED green | 2 | STEP (every passed step) + ACCESS GRANTED |
+| 8 | 5 mm LED red | 1 | ACCESS DENIED |
+| 9 | Active buzzer | 1 | wired directly to GPIO5 (or 3-pin buzzer module) |
+| – | Resistors / transistor | 0 | **not needed**: LEDs and buzzer connect straight to the pins |
 | 14 | SG90 micro servo | 1 | gate barrier arm |
 | 15 | Capacitor 470 µF 16V | 1 | servo supply |
 | 16 | Capacitor 100 µF 16V | 1 | ESP32-CAM supply |
@@ -44,19 +41,19 @@ per-component wiring, power design, assembly order, and how to test each part.
                          ┌───────────────────────┐
                          │     ESP32 DevKit V1   │
                          │    (antenna on top)   │
-                 EN [ 1] │                       │ [30] GPIO23 ── LED YELLOW step OK (220Ω)
+                 EN [ 1] │                       │ [30] GPIO23 ── LED GREEN STEP (direct)
       (free) GPIO36 [ 2] │                       │ [29] GPIO22 ── LCD SCL
       (free) GPIO39 [ 3] │                       │ [28] GPIO1  TX0 (USB, don't use)
       (free) GPIO34 [ 4] │                       │ [27] GPIO3  RX0 (USB, don't use)
  R307S TX ── GPIO35 [ 5] │                       │ [26] GPIO21 ── LCD SDA
  KEY pin1 R1 GPIO32 [ 6] │                       │ [25] GPIO19 ── free
  KEY pin2 R2 GPIO33 [ 7] │                       │ [24] GPIO18 ── free
- KEY pin3 R3 GPIO4  [20] │                       │ [23] GPIO5  ── BUZZER (via NPN)
+ KEY pin3 R3 GPIO4  [20] │                       │ [23] GPIO5  ── BUZZER + (direct)
  KEY pin4 R4 GPIO26 [ 9] │                       │ [22] GPIO17 ── R307S RX
  KEY pin5 C1 GPIO27 [10] │                       │ [21] GPIO16 ── SERVO signal
  KEY pin6 C2 GPIO14 [11] │                       │ [ 8] GPIO25 ── free
- KEY pin7 C3 GPIO12 [12] │                       │ [19] GPIO2  ── LED GREEN (220Ω)
- KEY pin8 C4 GPIO13 [13] │                       │ [18] GPIO15 ── LED RED (220Ω)
+ KEY pin7 C3 GPIO12 [12] │                       │ [19] GPIO2  ── LED GREEN GRANTED
+ KEY pin8 C4 GPIO13 [13] │                       │ [18] GPIO15 ── LED RED DENIED
                 GND [14] │                       │ [17] GND
      5V rail ── VIN [15] │        [ USB ]        │ [16] 3V3
                          └───────────────────────┘
@@ -67,11 +64,11 @@ per-component wiring, power design, assembly order, and how to test each part.
 
 | GPIO | Used for | | GPIO | Used for |
 |---|---|---|---|---|
-| 2 | LED green (granted) | | 18 | free |
+| 2 | LED green GRANTED | | 18 | free |
 | 4 | Keypad R3 (pin 3, not used) | | 19 | free |
 | 5 | Buzzer | | 21 | LCD SDA |
 | 12 | Keypad C3 (pin 7) | | 22 | LCD SCL |
-| 13 | Keypad C4 (pin 8) | | 23 | LED yellow (step OK) |
+| 13 | Keypad C4 (pin 8) | | 23 | LED green STEP |
 | 14 | Keypad C2 (pin 6) | | 25 | free |
 | 15 | LED red (denied) | | 26 | Keypad R4 (pin 4) |
 | 16 | Servo signal | | 27 | Keypad C1 (pin 5) |
@@ -144,32 +141,22 @@ Key layout          Function in this project
  *  0  #  D          row 7 8 9 C is switched off (UIDs use only 0-6)
 ```
 
-### 3.4 LEDs (6×)
-Each LED: `GPIO ──[220 Ω]──►|── GND` (long leg = anode toward the resistor/GPIO, short leg = cathode to GND).
+### 3.4 LEDs (3×, no resistors)
+Each LED: `GPIO ──►|── GND` (long leg = anode to the GPIO, short leg / flat side = cathode to GND).
+No resistor: the firmware sets the LED pins to the lowest drive current (`gpio_set_drive_capability`,
+about 5-10 mA), so the LED and the pin are safe. A 220 Ω resistor in series is optional.
 
 | LED | Colour | GPIO | Lights when |
 |---|---|---|---|
-| L1 UID | blue/yellow | 23 | UID accepted |
-| L2 Finger | blue/yellow | 19 | fingerprint matched |
-| L3 Face | blue/yellow | 18 | face matched |
-| L4 QR | blue/yellow | 25 | QR verified |
-| Granted | green | 2 | ACCESS GRANTED (on-board blue LED also lights) |
-| Denied | red | 15 | ACCESS DENIED; slow blink = server offline |
+| STEP | green | 23 | flashes 1.2 s + beep for every passed step (UID, finger, face, QR); blinks = place finger |
+| GRANTED | green | 2 | ACCESS GRANTED (on-board blue LED also lights) |
+| DENIED | red | 15 | a step failed / ACCESS DENIED; slow blink = server offline |
 
-Current per LED at 3.3V with 220 Ω ≈ (3.3 − 2.0) / 220 ≈ **6 mA** (safe; ESP32 GPIO max ~20-40 mA).
-
-### 3.5 Buzzer
-**Option A: bare 5V active buzzer + transistor (recommended):**
+### 3.5 Buzzer (direct, no transistor)
 ```
-GPIO5  ──[1 kΩ]── Base   (BC547: flat side facing you → C B E)
-                  Collector ── Buzzer (−)
-                  Emitter ──── GND
-5V ──────────────────────────── Buzzer (+)
+GPIO5 ── Buzzer (+)        Buzzer (−) ── GND
 ```
-The transistor lets the 3.3V GPIO switch the 5V/30 mA buzzer at full volume.
-
-**Option B: 3-pin buzzer module (VCC, I/O, GND):** VCC → 5V, GND → GND, I/O → GPIO5.
-(For a module with a *low-level trigger*, invert `beep()` in the sketch.)
+The firmware sets GPIO5 to full drive current. A 3-pin buzzer module also works: VCC → 5V, GND → GND, I/O → GPIO5.
 
 Use an **active** buzzer (it has an internal oscillator and beeps on DC). A passive buzzer will only click.
 
@@ -238,8 +225,8 @@ on the external 5V rail, with the grounds joined.
 | ESP32 DevKit (Wi-Fi active) | 120 mA | 240 mA |
 | R307S | 50 mA | 150 mA |
 | LCD + backlight | 30 mA | 60 mA |
-| 3 LEDs (yellow, green, red) | 12 mA | 18 mA |
-| Buzzer | 30 mA | 30 mA |
+| 3 LEDs (2 green, 1 red) | 12 mA | 18 mA |
+| Buzzer (from GPIO5) | 25 mA | 30 mA |
 | SG90 servo | 10 mA | 700 mA |
 | **Main 5V rail total** | **~0.3 A** | **~1.2 A** |
 | ESP32-CAM (own supply) | 180 mA | 310 mA |
@@ -273,12 +260,11 @@ causes resets, feed the servo directly from the adapter's 5V (bypassing the MB10
 | LCD SDA / SCL | GPIO21 / GPIO22 | blue / green |
 | Keypad 1-4 (R1-R4) | GPIO32, 33, 4, 26 | ribbon |
 | Keypad 5-8 (C1-C4) | GPIO27, 14, 12, 13 | ribbon |
-| GPIO23 | 220 Ω → yellow anode | |
-| GPIO2 / GPIO15 | 220 Ω → green / red anode | |
+| GPIO23 | green STEP LED long leg | |
+| GPIO2 / GPIO15 | green GRANTED / red LED long leg | |
 | all LED cathodes | − rail | black |
-| GPIO5 | 1 kΩ → BC547 base | |
-| BC547 collector / emitter | buzzer − / − rail | |
-| + rail | buzzer + | red |
+| GPIO5 | buzzer + | |
+| − rail | buzzer − | black |
 | + rail / − rail | servo red / brown (+470 µF) | |
 | GPIO16 | servo orange | orange |
 | Adapter #2 5V / GND | ESP32-CAM 5V / GND (+100 µF) | |
@@ -292,8 +278,8 @@ causes resets, feed the servo directly from the adapter's 5V (bypassing the MB10
 |---|---|---|---|
 | 1 | ESP32 only, USB | upload sketch | boot log, `[WIFI] connected` |
 | 2 | LCD | `i2c` | `I2C device at 0x27`, LCD shows text |
-| 3 | 3 LEDs + resistors | `leds` | all 3 on, then yellow, green, red alone |
-| 4 | Buzzer + transistor | `test` | beep |
+| 3 | 3 LEDs (no resistors) | `leds` | all 3 on, then STEP green, GRANTED green, red alone |
+| 4 | Buzzer (direct) | `test` | beep |
 | 5 | Servo + 5V rail + 470 µF | `test` | arm swings open/closed, no reset |
 | 6 | Keypad (8 wires, no resistors) | `keyraw` | rows `1111`, each key prints its row/column |
 | 7 | R307S | `fp` | `Sensor OK, N templates stored` |

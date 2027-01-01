@@ -30,7 +30,7 @@ flowchart LR
     KP[4x4 Keypad] --> MCU
     FP[R307S Fingerprint] <-->|UART2 57600| MCU((ESP32))
     MCU --> LCD[16x2 I2C LCD]
-    MCU --> LED[3 LEDs: yellow / green / red]
+    MCU --> LED[3 LEDs: green STEP / green GRANTED / red]
     MCU --> BZ[Buzzer]
     MCU --> SV[Servo Gate]
   end
