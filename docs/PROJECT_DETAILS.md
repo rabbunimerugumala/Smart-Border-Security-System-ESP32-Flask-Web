@@ -48,7 +48,7 @@ belong to the same enrolled identity.
 - ✅ **Enrollment portal**: personal details → face capture (5 MediaPipe-checked photos) →
   fingerprint enrolled on the sensor **from the website** → UID + printable QR pass generated automatically
 - ✅ **Live checkpoint screen**: 4-step tracker, person details, auto face check, countdown timer
-- ✅ **Secure IDs**: UID with Luhn check digit; QR signed with HMAC-SHA256 (fake QRs rejected); QR re-issue
+- ✅ **Secure IDs**: UID (digits 0-6 only) with a check digit; QR signed with HMAC-SHA256 (fake QRs rejected); QR re-issue
 - ✅ **Face 1:1 + 1:N matching**: must match the claimed person *and* no one else better
 - ✅ **Duplicate protection**: same fingerprint or same ID document cannot be enrolled twice
 - ✅ **Audit trail**: every GRANTED/DENIED with failed stage, reason and face score; CSV export
@@ -64,7 +64,7 @@ belong to the same enrolled identity.
 ```
  ┌──────────────── ESP32 DevKit V1 (Main Controller) ───────────────┐
  │  4x4 Keypad ──┐                                   ┌── 16x2 I2C LCD │
- │  R307S Finger ┼──► ESP32 (Wi-Fi) ─────────────────┼── 6 LEDs       │
+ │  R307S Finger ┼──► ESP32 (Wi-Fi) ─────────────────┼── 3 LEDs       │
  │               │                                   ├── Buzzer       │
  │               │                                   └── Servo (gate) │
  └───────────────┼───────────────────────────────────────────────────┘
@@ -109,16 +109,16 @@ Details: [docs/SYSTEM_DESIGN.md](SYSTEM_DESIGN.md).
    IDLE  "Enter UID + #"
      │ 1. person types UID on keypad  → server: valid? registered? active?
      ▼                                  laptop shows details (no photo / no QR)
-   WAITING_FINGER  LED1 ●             (3 tries, 60 s)
+   WAITING_FINGER  yellow flash + beep (3 tries, 60 s)
      │ 2. finger on R307S → matched slot == person's slot?
      ▼
-   WAITING_FACE    LED1 ● LED2 ●      (3 tries, 60 s)
+   WAITING_FACE    yellow flash + beep (3 tries, 60 s)
      │ 3. laptop webcam auto-captures → MediaPipe + LBPH match?
      ▼
-   WAITING_QR      LED1 ● LED2 ● LED3 ● (60 s)
+   WAITING_QR      yellow flash + beep (60 s)
      │ 4. QR pass shown to ESP32-CAM → same UID + valid signature?
      ▼
-   GRANTED  all LEDs + GREEN, 2 beeps, servo opens 5 s ──► back to IDLE after 6 s
+   GRANTED  yellow flash, then GREEN, 2 long beeps, servo opens 5 s ──► back to IDLE after 6 s
 
    Any failure ──► DENIED: RED LED, 3 beeps, reason on LCD + website, logged
    Keypad D = cancel · website "Reset checkpoint"
@@ -150,12 +150,9 @@ Details: [docs/SYSTEM_DESIGN.md](SYSTEM_DESIGN.md).
 |---|---|---|---|
 | **R307S** | TX / RX | **GPIO35 (ESP RX) / GPIO17 (ESP TX)** | 5V, GND |
 | **LCD I2C** | SDA / SCL | **GPIO21 / GPIO22** | 5V, GND |
-| **Keypad rows** | R1 R2 R3 R4 (ribbon 1-4) | **GPIO32, 33, 25, 26** (internal pull-ups, no resistors) | – |
+| **Keypad rows** | R1 R2 R3 R4 (ribbon 1-4) | **GPIO32, 33, 4, 26** (internal pull-ups, no resistors) | – |
 | **Keypad cols** | C1 C2 C3 C4 (ribbon 5-8) | **GPIO27, 14, 12, 13** | – |
-| **LED 1 UID** | anode via 220 Ω | **GPIO23** | cathode GND |
-| **LED 2 Finger** | anode via 220 Ω | **GPIO19** | cathode GND |
-| **LED 3 Face** | anode via 220 Ω | **GPIO18** | cathode GND |
-| **LED 4 QR** | anode via 220 Ω | **GPIO4** | cathode GND |
+| **LED Yellow (step OK)** | anode via 220 Ω | **GPIO23** | cathode GND |
 | **LED Green** | anode via 220 Ω | **GPIO2** | cathode GND |
 | **LED Red** | anode via 220 Ω | **GPIO15** | cathode GND |
 | **Buzzer** | via NPN (1 kΩ base) | **GPIO5** | 5V |
@@ -228,15 +225,17 @@ Complete firmware explanation: [firmware/README.md](../firmware/README.md).
 | **Audit Logs** `/logs` | full history, filter, CSV export |
 | **Hardware** `/hardware` | ESP32 + ESP32-CAM status, live event log, firmware settings to copy |
 
-**Keypad** (when `HARDWARE_KEYPAD = True`): `0-9` type UID · `*` backspace · `C` clear · `#` submit · `D` cancel.
+**Keypad** (when `HARDWARE_KEYPAD = True`): `0-6` type UID · `*` backspace · `A` clear · `#` submit · `D` cancel.
 
 **Meaning of outputs:**
 
 | Output | Meaning |
 |---|---|
-| LED 1→4 light one by one | UID ✓ → Finger ✓ → Face ✓ → QR ✓ |
-| Green LED + 2 beeps + gate opens | ACCESS GRANTED |
-| Red LED + 3 long beeps | ACCESS DENIED (reason on LCD) |
+| Yellow LED flash + beep | one step passed: UID ✓ / Finger ✓ / Face ✓ / QR ✓ |
+| Yellow LED blinking | place your finger on the sensor |
+| Green LED + 2 long beeps + gate opens | ACCESS GRANTED |
+| Red LED + 3 long beeps | a step failed → ACCESS DENIED (reason on LCD) |
+| Red LED short flash + 2 beeps | fingerprint not matched, try again |
 | Red LED slow blink | laptop server not reachable |
 
 Step-by-step operator instructions and a demo script: [docs/USER_GUIDE.md](USER_GUIDE.md).
@@ -266,7 +265,7 @@ correct/wrong finger, correct/fake QR (the face uses the real webcam). Set it to
 
 | Mechanism | Protects against |
 |---|---|
-| UID = 5 random digits + Luhn check digit | typos, guessable IDs |
+| UID = 5 random digits (0-6) + check digit | typos, guessable IDs |
 | QR = `BSS:<UID>:<HMAC-SHA256 signature>` with a secret only on the laptop | fake / home-made QR codes |
 | QR version + "Re-issue QR" | lost or stolen passes |
 | Fingerprint slot must equal the person's slot | someone else's finger |
@@ -289,7 +288,7 @@ border_security_system/
 ├── requirements.txt
 ├── utils/
 │   ├── face_engine.py     MediaPipe Face Mesh → quality → alignment → LBPH matching
-│   └── identity.py        UID (Luhn), signed QR payload, QR PNG
+│   └── identity.py        UID (0-6 + check digit), signed QR payload, QR PNG
 ├── templates/             base, home, checkpoint, enroll, people, person (pass), logs, hardware, error
 ├── static/css/style.css   Light government theme, responsive
 ├── static/js/main.js      webcam, API, toast helpers
@@ -344,7 +343,7 @@ border_security_system/
 | LCD `Finding laptop` / `Server offline` | START.bat running? same Wi-Fi? firewall allows Python on Public + Private? |
 | LCD blank | contrast pot; serial `i2c`; `LCD_ADDR` 0x3F |
 | `Fingerprint NOT FOUND` | swap TX/RX; 5V; common GND |
-| Keys not working / wrong keys | keypad ribbon on GPIO 32,33,25,26,27,14,12,13 in that order; serial `keyraw` shows rows/columns |
+| Keys not working / wrong keys | keypad ribbon on GPIO 32,33,4,26,27,14,12,13 in that order; serial `keyraw` shows rows/columns |
 | ESP32 resets when gate moves | servo on 5V rail + 470 µF, common ground |
 | ESP32-CAM camera init failed | 5V 2A supply, ribbon cable, PSRAM enabled |
 | QR not read | 10-20 cm, flat, steady, good light; only accepted at step 4 |
@@ -363,7 +362,7 @@ More: [firmware/README.md §7](../firmware/README.md) and [docs/HARDWARE_CONNECT
 | Firmware | Arduino C++, Adafruit Fingerprint, LiquidCrystal_I2C, ESP32Servo, ArduinoJson 7, ESP32QRCodeReader |
 | Server | Python 3.12, Flask 3, Flask-SQLAlchemy, SQLite |
 | Computer vision | Google MediaPipe Face Mesh, OpenCV LBPH (opencv-contrib) |
-| Security | HMAC-SHA256 signed QR, Luhn check digit, device key |
+| Security | HMAC-SHA256 signed QR, UID check digit, device key |
 | Front-end | HTML5, CSS3 (responsive), vanilla JavaScript, getUserMedia webcam |
 
 ## 15. Limitations & future scope

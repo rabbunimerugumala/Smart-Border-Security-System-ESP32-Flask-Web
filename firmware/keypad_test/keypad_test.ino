@@ -7,7 +7,7 @@
  * SAME keypad wiring as the main code (no resistors, internal pull-ups):
  *   Keypad pin 1 (R1) -> GPIO32      Keypad pin 5 (C1) -> GPIO27
  *   Keypad pin 2 (R2) -> GPIO33      Keypad pin 6 (C2) -> GPIO14
- *   Keypad pin 3 (R3) -> GPIO25      Keypad pin 7 (C3) -> GPIO12
+ *   Keypad pin 3 (R3) -> GPIO4       Keypad pin 7 (C3) -> GPIO12
  *   Keypad pin 4 (R4) -> GPIO26      Keypad pin 8 (C4) -> GPIO13
  *
  * How to use:
@@ -21,10 +21,10 @@
 #include <WebServer.h>
 
 // Wi-Fi is only for the web page. The test works on Serial without it.
-const char* WIFI_SSID = "YOUR_WIFI_NAME";
+const char* WIFI_SSID  = "YOUR_WIFI_NAME";
 const char* WIFI_PASS = "YOUR_WIFI_PASSWORD";
 
-const uint8_t ROW_PINS[4] = {32, 33, 25, 26};  // keypad pins 1-4  (same as main code)
+const uint8_t ROW_PINS[4] = {32, 33, 4, 26};   // keypad pins 1-4  (same as main code)
 const uint8_t COL_PINS[4] = {27, 14, 12, 13};  // keypad pins 5-8  (same as main code)
 const char KEYMAP[4][4] = {
   {'1', '2', '3', 'A'},
@@ -125,7 +125,7 @@ void setup() {
   delay(300);
   for (int r = 0; r < 4; r++) pinMode(ROW_PINS[r], ROW_PINS[r] >= 34 ? INPUT : INPUT_PULLUP);
   for (int c = 0; c < 4; c++) pinMode(COL_PINS[c], INPUT);
-  Serial.println("\n=== KEYPAD-ONLY TEST ===  rows 32,33,25,26   cols 27,14,12,13");
+  Serial.println("\n=== KEYPAD-ONLY TEST ===  rows 32,33,4,26    cols 27,14,12,13");
 
   Serial.print("Rows idle (must be 1111): ");        // no key pressed -> all HIGH
   for (int r = 0; r < 4; r++) Serial.print(digitalRead(ROW_PINS[r]));

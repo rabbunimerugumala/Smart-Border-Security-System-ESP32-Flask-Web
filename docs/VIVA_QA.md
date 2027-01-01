@@ -142,8 +142,9 @@ of other people, and set the threshold between them (raise it if genuine users f
 
 ## E. Security design
 **Q27. How is the UID generated?**
-5 cryptographically random digits + 1 Luhn check digit. The check digit catches single-digit typing
-mistakes and most swapped digits immediately. Random UIDs cannot be guessed from personal data.
+5 cryptographically random digits + 1 check digit, using only the digits 0-6 (so keys 7, 8, 9 are
+never needed). The check digit is a weighted sum mod 7; it catches every single-digit typing mistake
+and every swap of two neighbouring digits immediately. Random UIDs cannot be guessed from personal data.
 
 **Q28. Why is your QR more secure than a normal QR?**
 It contains `BSS:<UID>:<signature>`, where the signature is an HMAC-SHA256 of the UID and pass version

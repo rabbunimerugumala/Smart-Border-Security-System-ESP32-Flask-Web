@@ -30,7 +30,7 @@ flowchart LR
     KP[4x4 Keypad] --> MCU
     FP[R307S Fingerprint] <-->|UART2 57600| MCU((ESP32))
     MCU --> LCD[16x2 I2C LCD]
-    MCU --> LED[6 LEDs]
+    MCU --> LED[3 LEDs: yellow / green / red]
     MCU --> BZ[Buzzer]
     MCU --> SV[Servo Gate]
   end
@@ -65,7 +65,7 @@ read sensors and show what the server says. Benefits:
 | `gate.py` | Domain logic | Live checkpoint state machine, timeouts, LCD text, device status, event log |
 | `models.py` | Data | `Person`, `AccessLog` tables |
 | `utils/face_engine.py` | Service | face detection, quality checks, alignment, matching |
-| `utils/identity.py` | Service | UID generation (Luhn), QR signing / verification, QR image |
+| `utils/identity.py` | Service | UID generation (digits 0-6 + check digit), QR signing / verification, QR image |
 | `config.py` | Config | every tunable value |
 | `templates/`, `static/` | View | Jinja2 pages, CSS, small JS helpers |
 
@@ -87,7 +87,7 @@ sequenceDiagram
   participant E as ESP32 + R307S
   Op->>W: Fill personal details
   W->>S: POST /api/enroll/details
-  S->>S: validate, check duplicate ID document<br/>generate UID (Luhn), reserve free finger slot
+  S->>S: validate, check duplicate ID document<br/>generate UID (0-6 + check digit), reserve free finger slot
   S-->>W: uid=558130, slot=3  (status PENDING)
   Op->>W: Capture face (webcam, 5 frames)
   W->>S: POST /api/enroll/558130/face
@@ -133,7 +133,7 @@ sequenceDiagram
   participant C as ESP32-CAM
   P->>E: types 558130 #
   E->>S: POST /api/device/uid
-  S->>S: Luhn ok? exists? ACTIVE? biometrics complete?
+  S->>S: check digit ok? exists? ACTIVE? biometrics complete?
   S-->>E: WAITING_FINGER (LCD "Hi Rajesh / Place finger")
   S-->>W: person details shown (no photo, no QR)
   P->>E: finger on sensor
@@ -197,7 +197,7 @@ erDiagram
   PERSONS ||--o{ ACCESS_LOGS : "uid (soft link)"
   PERSONS {
     int id PK
-    string uid UK "6 digits, Luhn"
+    string uid UK "6 digits 0-6, check digit"
     string full_name
     string gender
     string dob
@@ -237,11 +237,13 @@ erDiagram
 ## 6. Identity design
 
 ### 6.1 UID with check digit
-`UID = 5 random digits + 1 Luhn check digit` (e.g. `55813` + `0`).
+`UID = 5 random digits + 1 check digit`, using **only the digits 0-6** (e.g. `50564` + `6`).
+- keys 7, 8, 9 are never needed, so the keypad only uses rows 1, 2 and 4
+- check digit = `(-(1*d1 + 2*d2 + 3*d3 + 4*d4 + 5*d5)) mod 7`
 - random (cryptographic RNG), so UIDs cannot be guessed from personal data
-- the Luhn digit catches every single-digit typo and most swapped adjacent digits on the keypad,
+- the check digit catches every single-digit typo and every swap of two neighbouring digits,
   so `Invalid UID` appears before any database lookup
-- 90,000 possible UIDs, enough for a check post
+- 14,406 possible UIDs (first digit 1-6), enough for a check post
 
 ### 6.2 Signed QR
 ```

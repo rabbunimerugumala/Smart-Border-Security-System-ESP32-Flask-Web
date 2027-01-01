@@ -44,17 +44,17 @@ per-component wiring, power design, assembly order, and how to test each part.
                          ┌───────────────────────┐
                          │     ESP32 DevKit V1   │
                          │    (antenna on top)   │
-                 EN [ 1] │                       │ [30] GPIO23 ── LED1 UID (220Ω)
+                 EN [ 1] │                       │ [30] GPIO23 ── LED YELLOW step OK (220Ω)
       (free) GPIO36 [ 2] │                       │ [29] GPIO22 ── LCD SCL
       (free) GPIO39 [ 3] │                       │ [28] GPIO1  TX0 (USB, don't use)
       (free) GPIO34 [ 4] │                       │ [27] GPIO3  RX0 (USB, don't use)
  R307S TX ── GPIO35 [ 5] │                       │ [26] GPIO21 ── LCD SDA
- KEY pin1 R1 GPIO32 [ 6] │                       │ [25] GPIO19 ── LED2 FINGER (220Ω)
- KEY pin2 R2 GPIO33 [ 7] │                       │ [24] GPIO18 ── LED3 FACE (220Ω)
- KEY pin3 R3 GPIO25 [ 8] │                       │ [23] GPIO5  ── BUZZER (via NPN)
+ KEY pin1 R1 GPIO32 [ 6] │                       │ [25] GPIO19 ── free
+ KEY pin2 R2 GPIO33 [ 7] │                       │ [24] GPIO18 ── free
+ KEY pin3 R3 GPIO4  [20] │                       │ [23] GPIO5  ── BUZZER (via NPN)
  KEY pin4 R4 GPIO26 [ 9] │                       │ [22] GPIO17 ── R307S RX
  KEY pin5 C1 GPIO27 [10] │                       │ [21] GPIO16 ── SERVO signal
- KEY pin6 C2 GPIO14 [11] │                       │ [20] GPIO4  ── LED4 QR (220Ω)
+ KEY pin6 C2 GPIO14 [11] │                       │ [ 8] GPIO25 ── free
  KEY pin7 C3 GPIO12 [12] │                       │ [19] GPIO2  ── LED GREEN (220Ω)
  KEY pin8 C4 GPIO13 [13] │                       │ [18] GPIO15 ── LED RED (220Ω)
                 GND [14] │                       │ [17] GND
@@ -67,12 +67,12 @@ per-component wiring, power design, assembly order, and how to test each part.
 
 | GPIO | Used for | | GPIO | Used for |
 |---|---|---|---|---|
-| 2 | LED green (granted) | | 18 | LED 3 Face |
-| 4 | LED 4 QR | | 19 | LED 2 Finger |
+| 2 | LED green (granted) | | 18 | free |
+| 4 | Keypad R3 (pin 3, not used) | | 19 | free |
 | 5 | Buzzer | | 21 | LCD SDA |
 | 12 | Keypad C3 (pin 7) | | 22 | LCD SCL |
-| 13 | Keypad C4 (pin 8) | | 23 | LED 1 UID |
-| 14 | Keypad C2 (pin 6) | | 25 | Keypad R3 (pin 3) |
+| 13 | Keypad C4 (pin 8) | | 23 | LED yellow (step OK) |
+| 14 | Keypad C2 (pin 6) | | 25 | free |
 | 15 | LED red (denied) | | 26 | Keypad R4 (pin 4) |
 | 16 | Servo signal | | 27 | Keypad C1 (pin 5) |
 | 17 | R307S RX ← ESP TX | | 32 | Keypad R1 (pin 1) |
@@ -138,10 +138,10 @@ Hold the keypad face up. The 8 ribbon pins, left to right, are usually **R1 R2 R
 
 ```
 Key layout          Function in this project
- 1  2  3  A          0-9  type UID
- 4  5  6  B          *    backspace     C  clear
+ 1  2  3  A          0-6  type UID      A  clear
+ 4  5  6  B          *    backspace     B  unused
  7  8  9  C          #    submit        D  cancel check
- *  0  #  D          A,B  unused
+ *  0  #  D          row 7 8 9 C is switched off (UIDs use only 0-6)
 ```
 
 ### 3.4 LEDs (6×)
@@ -152,7 +152,7 @@ Each LED: `GPIO ──[220 Ω]──►|── GND` (long leg = anode toward the
 | L1 UID | blue/yellow | 23 | UID accepted |
 | L2 Finger | blue/yellow | 19 | fingerprint matched |
 | L3 Face | blue/yellow | 18 | face matched |
-| L4 QR | blue/yellow | 4 | QR verified |
+| L4 QR | blue/yellow | 25 | QR verified |
 | Granted | green | 2 | ACCESS GRANTED (on-board blue LED also lights) |
 | Denied | red | 15 | ACCESS DENIED; slow blink = server offline |
 
@@ -238,7 +238,7 @@ on the external 5V rail, with the grounds joined.
 | ESP32 DevKit (Wi-Fi active) | 120 mA | 240 mA |
 | R307S | 50 mA | 150 mA |
 | LCD + backlight | 30 mA | 60 mA |
-| 6 LEDs (max 5 on together) | 30 mA | 36 mA |
+| 3 LEDs (yellow, green, red) | 12 mA | 18 mA |
 | Buzzer | 30 mA | 30 mA |
 | SG90 servo | 10 mA | 700 mA |
 | **Main 5V rail total** | **~0.3 A** | **~1.2 A** |
@@ -271,9 +271,9 @@ causes resets, feed the servo directly from the adapter's 5V (bypassing the MB10
 | R307S RX | ESP32 GPIO17 | white |
 | + rail / − rail | LCD VCC / GND | red / black |
 | LCD SDA / SCL | GPIO21 / GPIO22 | blue / green |
-| Keypad 1-4 (R1-R4) | GPIO32, 33, 25, 26 | ribbon |
+| Keypad 1-4 (R1-R4) | GPIO32, 33, 4, 26 | ribbon |
 | Keypad 5-8 (C1-C4) | GPIO27, 14, 12, 13 | ribbon |
-| GPIO23/19/18/4 | 220 Ω → LED1-4 anode | |
+| GPIO23 | 220 Ω → yellow anode | |
 | GPIO2 / GPIO15 | 220 Ω → green / red anode | |
 | all LED cathodes | − rail | black |
 | GPIO5 | 1 kΩ → BC547 base | |
@@ -292,7 +292,7 @@ causes resets, feed the servo directly from the adapter's 5V (bypassing the MB10
 |---|---|---|---|
 | 1 | ESP32 only, USB | upload sketch | boot log, `[WIFI] connected` |
 | 2 | LCD | `i2c` | `I2C device at 0x27`, LCD shows text |
-| 3 | 6 LEDs + resistors | `test` | each LED lights in order |
+| 3 | 3 LEDs + resistors | `leds` | all 3 on, then yellow, green, red alone |
 | 4 | Buzzer + transistor | `test` | beep |
 | 5 | Servo + 5V rail + 470 µF | `test` | arm swings open/closed, no reset |
 | 6 | Keypad (8 wires, no resistors) | `keyraw` | rows `1111`, each key prints its row/column |

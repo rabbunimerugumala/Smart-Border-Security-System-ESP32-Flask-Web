@@ -46,7 +46,7 @@
       <div class="act-hint">
         <div class="act-icon">&#9000;</div>
         <div><b>Type the UID on the ESP32 keypad, then press #</b>
-          <small>* deletes one digit &middot; C clears &middot; D cancels</small></div>
+          <small>* deletes one digit &middot; A clears &middot; D cancels</small></div>
       </div>
       <p class="muted act-or">or type it here on the laptop:</p>
       {% endif %}
@@ -54,7 +54,7 @@
         <input id="uidBox" class="uid-box mono" inputmode="numeric" autocomplete="off"
                maxlength="{{ uid_len }}" placeholder="{{ '_' * uid_len }}" aria-label="UID">
         <div class="numpad" id="numpad">
-          {% for k in ['1','2','3','4','5','6','7','8','9','C','0','<'] %}
+          {% for k in ['1','2','3','4','5','6','C','0','<'] %}
           <button type="button" class="btn ghost" data-k="{{ k }}">{{ {'C':'Clear','<':'&larr;'}.get(k, k)|safe }}</button>
           {% endfor %}
         </div>
@@ -278,7 +278,7 @@ async function submitUid() {
 }
 {
   const box = $("#uidBox");
-  box.addEventListener("input", () => { box.value = box.value.replace(/\D/g, "").slice(0, UID_LEN); });
+  box.addEventListener("input", () => { box.value = box.value.replace(/[^0-6]/g, "").slice(0, UID_LEN); });
   box.addEventListener("keydown", e => { if (e.key === "Enter") submitUid(); });
   $("#uidGo").addEventListener("click", submitUid);
   $("#numpad").addEventListener("click", e => {

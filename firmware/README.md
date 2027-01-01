@@ -5,7 +5,7 @@ Smart Border Security System.
 
 | Sketch | Board | Job |
 |---|---|---|
-| `esp32_main_controller/esp32_main_controller.ino` | ESP32 DevKit V1 (30-pin) | Keypad (UID), R307S fingerprint, 16x2 LCD, 6 LEDs, buzzer, servo gate, fingerprint enrollment |
+| `esp32_main_controller/esp32_main_controller.ino` | ESP32 DevKit V1 (30-pin) | Keypad (UID), R307S fingerprint, 16x2 LCD, 3 LEDs (yellow/green/red), buzzer, servo gate, fingerprint enrollment |
 | `esp32_cam_qr/esp32_cam_qr.ino` | AI-Thinker ESP32-CAM | Reads the QR pass (step 4) and sends it to the laptop |
 
 Both boards talk to the Flask server on the laptop over Wi-Fi using HTTP + JSON.
@@ -89,12 +89,9 @@ const uint32_t POLL_MS      = 300;   // how often the server is polled
 | R307S RX ← ESP TX | 17 | out | UART2 TX |
 | LCD SDA | 21 | I2C | default I2C pins |
 | LCD SCL | 22 | I2C | default I2C pins |
-| Keypad R1, R2, R3, R4 | 32, 33, 25, 26 | in, **internal pull-up** | no external resistors needed |
+| Keypad R1, R2, R3, R4 | 32, 33, 4, 26 | in, **internal pull-up** | no external resistors needed |
 | Keypad C1, C2, C3, C4 | 27, 14, 12, 13 | out (open-drain style) | the 8 keypad pins sit side by side on the left header → straight ribbon |
-| LED 1 UID OK | 23 | out | free, safe at boot |
-| LED 2 Finger OK | 19 | out | free, safe at boot |
-| LED 3 Face OK | 18 | out | free, safe at boot |
-| LED 4 QR OK | 4 | out | free |
+| LED Yellow (step OK) | 23 | out | flashes + beep for every passed step |
 | LED Granted (green) | 2 | out | strapping pin but LOW at boot is correct (LED to GND keeps it LOW) |
 | LED Denied (red) | 15 | out | strapping pin; the LED keeps it LOW at boot (only silences the boot log) |
 | Buzzer | 5 | out | strapping pin, harmless here (may chirp once at boot) |
@@ -164,9 +161,10 @@ You can type a UID whenever no check is running: idle, during the 6 s GRANTED/DE
 
 | Key | Action |
 |---|---|
-| 0-9 | type UID (max 6 digits, shown on LCD as `UID: 1234_`) |
+| 0-6 | type UID (max 6 digits, shown on LCD as `UID: 1234_`); UIDs use only 0-6 |
 | `*` | backspace |
-| `C` | clear |
+| `A` | clear |
+| 7 8 9 C | not used (keypad row 3 is switched off in the code) |
 | `#` | submit UID (must be exactly 6 digits) |
 | `D` | cancel the current check (any step) |
 | `A`, `B` | unused |
@@ -268,7 +266,7 @@ website, the next report returns `false` and the ESP32 stops. Every wait has a t
 | `fpclear` | **erases all fingerprints** in the sensor |
 | `key` | prints every key pressed for 10 s |
 | `keyraw` | keypad wiring check: idle row levels (must be `1111`) and the row/column of every press |
-| `pin 25` | reads one free pin alone (25, 34, 36, 39): `HIGH` = pin OK, `LOW` = pulled to GND |
+| `pin 4` | reads one pin alone (4 = keypad R3 with its wire unplugged, or 34, 36, 39): `HIGH` = pin OK, `LOW` = pulled to GND |
 
 Normal log lines: `[STATE] IDLE -> WAITING_FINGER`, `[KEY] 5`, `[FP] search -> slot 3, confidence 142`,
 `[ENROLL] stored in slot 3`, `[GATE] open`, `[HTTP] ... failed: connection refused`.
@@ -384,7 +382,7 @@ curl -X POST -H "X-Device-Key: BSS-DEVICE-2026" -H "Content-Type: application/js
 | No keys work at all | ribbon on wrong pins; run `keyraw`: rows must read `1111` when idle |
 | Keys give the wrong digit | ribbon reversed (some keypads are C4..C1 R4..R1): flip the 8 wires or swap `ROW_PINS`/`COL_PINS` |
 | A whole keypad row/column dead | that wire / pin; `keyraw` shows which R/C never appears |
-| One row reads `0` in `keyraw` (e.g. `1101`) | that row's wire touches GND or is loose. The scanner skips a stuck row so the other keys still work. Unplug it and run `pin 25`: `HIGH` = board OK, fix the wire |
+| One row reads `0` in `keyraw` (e.g. `1101`) | that row's wire touches GND or is loose. The scanner skips a stuck row so the other keys still work. Unplug it and run `pin 4`: `HIGH` = board OK, fix the wire |
 | Keypad test sketch | `firmware/keypad_test/keypad_test.ino`: keypad only, prints keys on Serial and shows a live 4x4 web page |
 | Board won't boot while a key is held | GPIO12 is a boot pin; release keys at power-on |
 | Fingerprint always "Not matched" | finger was never enrolled in **this** sensor; re-enroll from website |

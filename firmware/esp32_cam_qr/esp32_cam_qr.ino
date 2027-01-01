@@ -31,7 +31,6 @@ const char* WIFI_SSID  = "YOUR_WIFI_NAME";
 const char* WIFI_PASS  = "YOUR_WIFI_PASSWORD";
 const char* SERVER_URL = "";   // leave "" = find the laptop automatically (recommended)
                                // or a fixed address like "http://192.168.1.20:5000"
-                               // or a fixed address like "http://192.168.1.20:5000"
 const char* DEVICE_KEY = "BSS-DEVICE-2026";           // must equal DEVICE_KEY in config.py
 const uint16_t DISCOVERY_PORT = 5005;                 // must equal DISCOVERY_PORT in config.py
 

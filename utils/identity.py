@@ -1,7 +1,8 @@
 """utils/identity.py - UID generation and signed QR payloads.
 
-UID  : 6 digits, typed on the 4x4 keypad. The last digit is a Luhn check digit, so a
-       mistyped digit is rejected instantly (same idea as credit-card numbers).
+UID  : 6 digits, typed on the 4x4 keypad, using ONLY the digits 0-6 (keys 7, 8, 9 are never
+       needed). The last digit is a mod-7 check digit (weights 1..5), so any single mistyped
+       digit and any swap of two digits is rejected instantly.
 QR   : "BSS:<uid>:<signature>". The signature is an HMAC of the UID made with a secret
        that only the laptop knows, so knowing someone's UID is NOT enough to print a
        working QR. Uses only QR alphanumeric characters -> smallest QR (Version 1),
@@ -20,29 +21,28 @@ import config
 _rng = random.SystemRandom()
 
 
-def luhn_digit(body: str) -> str:
-    total = 0
-    for i, ch in enumerate(reversed(body)):
-        d = int(ch)
-        if i % 2 == 0:
-            d *= 2
-            if d > 9:
-                d -= 9
-        total += d
-    return str((10 - total % 10) % 10)
+UID_DIGITS = "0123456"          # keypad keys used in a UID (7, 8, 9 never appear)
+_BASE = len(UID_DIGITS)
+_WEIGHTS = (1, 2, 3, 4, 5)       # distinct and non-zero mod 7 -> catches typos and swaps
+
+
+def check_digit(body: str) -> str:
+    total = sum(w * int(ch) for w, ch in zip(_WEIGHTS, body))
+    return str((-total) % _BASE)
 
 
 def uid_is_valid(uid: str) -> bool:
-    return (isinstance(uid, str) and uid.isdigit() and len(uid) == config.UID_LENGTH
-            and luhn_digit(uid[:-1]) == uid[-1])
+    return (isinstance(uid, str) and len(uid) == config.UID_LENGTH
+            and all(ch in UID_DIGITS for ch in uid) and uid[0] != "0"
+            and check_digit(uid[:-1]) == uid[-1])
 
 
 def generate_uid(exists) -> str:
-    """Random UID with check digit. `exists(uid)` -> bool tells us if it is taken."""
+    """Random UID (digits 0-6 only) + check digit. `exists(uid)` -> bool tells us if it is taken."""
     n = config.UID_LENGTH - 1
     while True:
-        body = str(_rng.randint(10 ** (n - 1), 10 ** n - 1))
-        uid = body + luhn_digit(body)
+        body = _rng.choice(UID_DIGITS[1:]) + "".join(_rng.choice(UID_DIGITS) for _ in range(n - 1))
+        uid = body + check_digit(body)
         if not exists(uid):
             return uid
 

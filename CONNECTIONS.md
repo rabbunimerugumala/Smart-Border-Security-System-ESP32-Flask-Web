@@ -23,18 +23,15 @@ It matches the current firmware (`firmware/esp32_main_controller/esp32_main_cont
 | 8 | | SCL | **GPIO22** | – | – |
 | 9 | **4x4 Keypad** | pin 1 (R1) | **GPIO32** | none | – |
 | 10 | | pin 2 (R2) | **GPIO33** | none | – |
-| 11 | | pin 3 (R3) | **GPIO25** | none | – |
+| 11 | | pin 3 (R3) | **GPIO4** | none | – |
 | 12 | | pin 4 (R4) | **GPIO26** | none | – |
 | 13 | | pin 5 (C1) | **GPIO27** | none | – |
 | 14 | | pin 6 (C2) | **GPIO14** | none | – |
 | 15 | | pin 7 (C3) | **GPIO12** | none | – |
 | 16 | | pin 8 (C4) | **GPIO13** | none | – |
-| 17 | **LED 1: UID OK** | + (long leg) | **GPIO23** | 220 Ω in series | – leg → GND |
-| 18 | **LED 2: Finger OK** | + (long leg) | **GPIO19** | 220 Ω in series | – leg → GND |
-| 19 | **LED 3: Face OK** | + (long leg) | **GPIO18** | 220 Ω in series | – leg → GND |
-| 20 | **LED 4: QR OK** | + (long leg) | **GPIO4** | 220 Ω in series | – leg → GND |
-| 21 | **LED Green: Granted** | + (long leg) | **GPIO2** | 220 Ω in series | – leg → GND |
-| 22 | **LED Red: Denied** | + (long leg) | **GPIO15** | 220 Ω in series | – leg → GND |
+| 17 | **LED Yellow: step OK** (flashes for every passed step) | + (long leg) | **GPIO23** | 220 Ω in series | – leg → GND |
+| 21 | **LED Green: all steps passed** | + (long leg) | **GPIO2** | 220 Ω in series | – leg → GND |
+| 22 | **LED Red: a step failed** | + (long leg) | **GPIO15** | 220 Ω in series | – leg → GND |
 | 23 | **Buzzer** | signal (through transistor, see §4) | **GPIO5** | 1 kΩ + BC547 | **5V** |
 | 24 | **Servo SG90** | orange (signal) | **GPIO16** | – | – |
 | 25 | | red (+) | – | 470 µF across 5V–GND | **5V** |
@@ -55,17 +52,17 @@ Board held with the **USB connector at the bottom** and the antenna at the top:
 ```
                 LEFT SIDE                              RIGHT SIDE
              ┌──────────────┐                     ┌──────────────────────┐
-         EN  │ (not used)   │              GPIO23 │ LED 1 UID            │
+         EN  │ (not used)   │              GPIO23 │ LED Yellow (step OK) │
      GPIO36  │ free         │              GPIO22 │ LCD SCL              │
      GPIO39  │ free         │              TX0    │ (USB - don't use)    │
      GPIO34  │ free         │              RX0    │ (USB - don't use)    │
      GPIO35  │ R307S TX     │              GPIO21 │ LCD SDA              │
-     GPIO32  │ KEYPAD pin 1 │ ┐            GPIO19 │ LED 2 Finger         │
-     GPIO33  │ KEYPAD pin 2 │ │            GPIO18 │ LED 3 Face           │
-     GPIO25  │ KEYPAD pin 3 │ │            GPIO5  │ Buzzer (via BC547)   │
+     GPIO32  │ KEYPAD pin 1 │ ┐            GPIO19 │ free                 │
+     GPIO33  │ KEYPAD pin 2 │ │            GPIO18 │ free                 │
+     GPIO4   │ KEYPAD pin 3 │ │            GPIO5  │ Buzzer (via BC547)   │
      GPIO26  │ KEYPAD pin 4 │ │ 8 keypad   GPIO17 │ R307S RX             │
      GPIO27  │ KEYPAD pin 5 │ │ wires in   GPIO16 │ Servo signal         │
-     GPIO14  │ KEYPAD pin 6 │ │ a row      GPIO4  │ LED 4 QR             │
+     GPIO14  │ KEYPAD pin 6 │ │ a row      GPIO25 │ free                 │
      GPIO12  │ KEYPAD pin 7 │ │            GPIO2  │ LED Green            │
      GPIO13  │ KEYPAD pin 8 │ ┘            GPIO15 │ LED Red              │
      GND     │ GND rail     │              GND    │ GND rail             │
@@ -90,7 +87,7 @@ The keypad ribbon plugs into **8 neighbouring pins** on the left side (GPIO32 �
 >
 > **One row dead (e.g. 7 8 9 C) and `keyraw` shows `Row levels ... 1101`?** That row's wire is
 > touching GND or loose. The firmware skips a stuck row, so the other 12 keys keep working.
-> Check the ESP32 pin alone: unplug the wire and type `pin 25` → `HIGH = pin OK` means the wire
+> Check the ESP32 pin alone: unplug the wire and type `pin 4` → `HIGH = pin OK` means the wire
 > or keypad is the problem, not the board. Re-seat or replace that jumper wire.
 
 > The UID is typed on this keypad (**ESP32 keypad** mode, the default). If you set the website's
@@ -102,14 +99,15 @@ Hold the keypad face up. Ribbon pins, left → right:
 ```
  Keypad pin :   1     2     3     4     5     6     7     8
  Signal     :  R1    R2    R3    R4    C1    C2    C3    C4
- ESP32 GPIO :  32    33    25    26    27    14    12    13
+ ESP32 GPIO :  32    33     4    26    27    14    12    13
 ```
 
 | Key | Use |
 |---|---|
-| 0–9 | type UID |
+| 0–6 | type UID (UIDs use only 0-6) |
 | `*` | backspace |
-| `C` | clear |
+| `A` | clear |
+| 7 8 9 C | not used (row 3 is switched off in the code) |
 | `#` | submit UID |
 | `D` | cancel current check |
 
@@ -202,7 +200,7 @@ Open Arduino **Serial Monitor at 115200** (line ending: *Newline*) and type:
 | `test` | each LED lights in order, beep, servo moves | check that LED's resistor / long leg |
 | `keyraw` | `Row levels ... 1111`, then each press prints `R? + C?` | ribbon on wrong pins or shifted by one |
 | `key` | every key prints the right character | ribbon reversed → turn it around |
-| `pin 25` | `HIGH = pin OK` (with the wire unplugged) | `LOW` = something on the board pulls it to GND |
+| `pin 4` | `HIGH = pin OK` (with the wire unplugged) | `LOW` = something on the board pulls it to GND |
 | `fp` | `Sensor OK, N templates stored` | sensor wiring |
 | `status` | `WiFi OK ... server OK` | Wi-Fi name/password, START.bat running, laptop firewall |
 
@@ -217,7 +215,7 @@ If you wired the board earlier, move only these:
 
 | Part | Old pin | **New pin** |
 |---|---|---|
-| Keypad ribbon pins 1–8 | 36, 39, 34, 35, 32, 33, 25, 26 | **32, 33, 25, 26, 27, 14, 12, 13** |
+| Keypad ribbon pins 1–8 | 36, 39, 34, 35, 32, 33, 25, 26 | **32, 33, 4, 26, 27, 14, 12, 13** |
 | R307S TX | GPIO16 | **GPIO35** |
 | Buzzer | GPIO27 | **GPIO5** |
 | Servo signal | GPIO13 | **GPIO16** |

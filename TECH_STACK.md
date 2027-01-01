@@ -55,7 +55,7 @@ decision.** One "brain" keeps the system simple, consistent and secure.
 |---|---|
 | **Runs locally, no cloud** | works without internet; biometric data (faces, fingerprints) never leaves the laptop: privacy |
 | **4 factors in a fixed order** | each factor alone can be faked; all four together are very hard to fake |
-| **UID with a check digit (Luhn)** | a mistyped UID is caught immediately |
+| **UID with a check digit (digits 0-6 only)** | a mistyped UID is caught immediately |
 | **Signed QR codes** | only the laptop's secret key can make a valid QR. A lost pass can be re-issued (old one stops working) |
 | **Face: 1-to-1 + 1-to-N check** | must match the claimed person **and** must not look more like another enrolled person |
 | **Fingerprint stored in the sensor** | the database only keeps the slot number, never the fingerprint itself |

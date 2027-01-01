@@ -41,7 +41,7 @@ SETTINGS_PATH = os.path.join(INSTANCE_DIR, "settings.json")
 SIMULATOR_ENABLED = True
 
 # ---- Identity ----
-UID_LENGTH = 6            # digits typed on the keypad (last digit is a Luhn check digit)
+UID_LENGTH = 6            # digits typed on the keypad: only 0-6 are used, last one is a check digit
 MAX_FINGER_SLOT = 127     # R307S / AS608 template slots used: 1..127
 
 # ---- Verification rules ----

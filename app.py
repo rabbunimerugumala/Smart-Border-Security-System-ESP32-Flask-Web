@@ -690,8 +690,32 @@ def get_local_ip():
         return "127.0.0.1"
 
 
+def migrate_old_uids():
+    """Give a new UID (digits 0-6 only) to anyone enrolled with the old 0-9 Luhn UID.
+
+    The fingerprint lives in a sensor slot, not under the UID, so it keeps working.
+    The face folder and the access log are moved to the new UID. The old QR pass stops
+    working (it signs the old UID), so the person's new QR must be printed again.
+    """
+    for p in Person.query.all():
+        if uid_is_valid(p.uid):
+            continue
+        old = p.uid
+        new = generate_uid(lambda u: Person.query.filter_by(uid=u).first() is not None)
+        old_dir, new_dir = face_engine.person_dir(old), face_engine.person_dir(new)
+        if os.path.isdir(old_dir):
+            os.rename(old_dir, new_dir)
+        AccessLog.query.filter_by(uid=old).update({"uid": new})
+        p.uid = new
+        p.qr_version = (p.qr_version or 1) + 1
+        db.session.commit()
+        print(f"  UID changed (keys 7/8/9 no longer used): {p.full_name}: {old} -> {new}"
+              f"  - print the new QR pass")
+
+
 with app.app_context():
     db.create_all()
+    migrate_old_uids()
 
 
 def discovery_responder():

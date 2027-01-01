@@ -80,11 +80,11 @@ Keep **Border Checkpoint** open on the laptop. The big banner and the 4 step box
 
 | Step | Person does | Laptop shows | Gate shows |
 |---|---|---|---|
-| 1 UID | types UID on keypad, presses **#** (`*` = backspace) | name, DOB, nationality, ID type (masked number). **No photo/QR** | LCD `Hi <name> / Place finger`, LED 1 |
-| 2 Finger | places enrolled finger | "Step 2 · Fingerprint", tries left | LED 2 on success |
-| 3 Face | looks at laptop camera | auto countdown 3-2-1 → "Face matched", score | LCD `Face: see laptop`, LED 3 |
+| 1 UID | types UID on keypad, presses **#** (`*` = backspace) | name, DOB, nationality, ID type (masked number). **No photo/QR** | LCD `Hi <name> / Place finger`, yellow flash + beep |
+| 2 Finger | places enrolled finger | "Step 2 · Fingerprint", tries left | yellow flash + beep on success |
+| 3 Face | looks at laptop camera | auto countdown 3-2-1 → "Face matched", score | LCD `Face: see laptop`, yellow flash + beep |
 | 4 QR | shows QR pass to ESP32-CAM | "Step 4 · QR pass" | LCD `Show QR to cam` |
-| ✔ | walks through | green **ACCESS GRANTED** | all LEDs + green, 2 beeps, gate opens 5 s |
+| ✔ | walks through | green **ACCESS GRANTED** | yellow flash, then green, 2 long beeps, gate opens 5 s |
 
 **If something fails** → red **ACCESS DENIED** with the reason and the failed stage, 3 beeps, and
 the attempt is saved in Audit Logs. After 6 s the gate is ready for the next person.

@@ -4,7 +4,9 @@
  *  Board : ESP32 DevKit V1 (30-pin, ESP-WROOM-32)
  * ===================================================================
  *  Connected parts : R307S fingerprint, 4x4 keypad, 16x2 I2C LCD,
- *                    6 LEDs, active buzzer, SG90 servo (gate)
+ *                    3 LEDs (yellow / green / red), active buzzer, SG90 servo (gate)
+ *  LEDs   : YELLOW flashes + beep each time a step passes (UID, finger, face, QR)
+ *           GREEN = all steps passed (gate opens)   RED = a step failed
  *  The laptop (Flask app.py) is the "brain". This board:
  *    - polls the laptop ~3 times per second and mirrors the state on LCD/LEDs
  *    - sends the UID typed on the keypad
@@ -12,7 +14,8 @@
  *    - runs fingerprint ENROLLMENT when the website asks for it
  *    - opens the gate (servo) on ACCESS GRANTED
  *
- *  Keypad:  0-9 = type UID   * = backspace   C = clear   # = submit
+ *  Keypad:  0-6 = type UID   * = backspace   A = clear   # = submit   D = cancel
+ *           (row 3 = 7 8 9 C is switched off: UIDs never use those keys)
  *           D   = cancel the current check
  *
  *  Libraries (Arduino IDE > Library Manager):
@@ -42,7 +45,6 @@ const char* WIFI_SSID  = "YOUR_WIFI_NAME";
 const char* WIFI_PASS  = "YOUR_WIFI_PASSWORD";
 const char* SERVER_URL = "";   // leave "" = find the laptop automatically (recommended)
                                // or a fixed address like "http://192.168.1.20:5000"
-                               // or a fixed address like "http://192.168.1.20:5000"
 const char* DEVICE_KEY = "BSS-DEVICE-2026";           // must equal DEVICE_KEY in config.py
 const uint16_t DISCOVERY_PORT = 5005;                 // must equal DISCOVERY_PORT in config.py
 const uint8_t LCD_ADDR = 0x27;                        // try 0x3F if the LCD stays blank
@@ -67,18 +69,15 @@ const uint32_t POLL_MS      = 300;
 #define PIN_SDA     21
 #define PIN_SCL     22
 // LEDs (each: GPIO -> 220 ohm -> LED anode, LED cathode -> GND)
-#define LED_UID     23   // stage 1 done
-#define LED_FINGER  19   // stage 2 done
-#define LED_FACE    18   // stage 3 done
-#define LED_QR       4   // stage 4 done
-#define LED_GRANTED  2   // green (also the on-board blue LED)
-#define LED_DENIED  15   // red
+#define LED_YELLOW  23   // flashes once for every step that passes
+#define LED_GRANTED  2   // green = ACCESS GRANTED (also the on-board blue LED)
+#define LED_DENIED  15   // red   = a step failed / ACCESS DENIED
 // Outputs
 #define PIN_BUZZER   5   // active buzzer (through NPN transistor)
 #define PIN_SERVO   16   // SG90 signal
 // 4x4 keypad: 8 wires in a row on the LEFT header (D32 ... D13), no resistors needed.
 // Rows use the ESP32's internal pull-ups. Do not hold a key while powering on.
-const uint8_t ROW_PINS[4] = {32, 33, 25, 26};   // keypad pins 1-4 = R1..R4
+const uint8_t ROW_PINS[4] = {32, 33, 4, 26};   // keypad pins 1-4 = R1..R4
 const uint8_t COL_PINS[4] = {27, 14, 12, 13};   // keypad pins 5-8 = C1..C4
 const char KEYMAP[4][4] = {
   {'1', '2', '3', 'A'},
@@ -86,6 +85,9 @@ const char KEYMAP[4][4] = {
   {'7', '8', '9', 'C'},
   {'*', '0', '#', 'D'}
 };
+// Rows the scanner reads. Row 3 (7 8 9 C) is OFF: UIDs use only 0-6, and a faulty row-3
+// line can then never block the other keys. Set it to true to use that row again.
+const bool ROW_USED[4] = {true, true, false, true};
 
 // ===================== 3. GLOBALS =====================
 HardwareSerial     fpSerial(2);
@@ -135,12 +137,7 @@ void beepPattern(int n, int onMs, int offMs) {
 }
 
 void setStageLeds(const String& s) {
-  int lvl = (s == "WAITING_FINGER") ? 1 : (s == "WAITING_FACE") ? 2 :
-            (s == "WAITING_QR") ? 3 : (s == "GRANTED") ? 4 : 0;
-  digitalWrite(LED_UID,    lvl >= 1);
-  digitalWrite(LED_FINGER, lvl >= 2);
-  digitalWrite(LED_FACE,   lvl >= 3);
-  digitalWrite(LED_QR,     lvl >= 4);
+  digitalWrite(LED_YELLOW, LOW);
   digitalWrite(LED_GRANTED, s == "GRANTED");
   digitalWrite(LED_DENIED,  s == "DENIED");
 }
@@ -164,7 +161,7 @@ char scanKeypadRaw() {
   // A row that is LOW while no column is driven is stuck (wire touching GND, or a missing
   // pull-up). Skip it, so one bad wire only disables that row instead of the whole keypad.
   bool stuck[4];
-  for (int r = 0; r < 4; r++) stuck[r] = digitalRead(ROW_PINS[r]) == LOW;
+  for (int r = 0; r < 4; r++) stuck[r] = !ROW_USED[r] || digitalRead(ROW_PINS[r]) == LOW;
   char found = 0;
   int count = 0;
   for (int c = 0; c < 4; c++) {
@@ -335,9 +332,14 @@ void onStateChange(const String& newStep, long newSeq) {
     Serial.printf("[STATE] %s -> %s\n", prev.c_str(), step.c_str());
     if (!canType()) typed = "";         // a check / enrollment started: drop half-typed UID
     if (keyQueue) xQueueReset(keyQueue);   // ignore keys pressed while the board was busy
-    if (step == "GRANTED") { openGate(); beepPattern(2, 120, 120); }
-    else if (step == "DENIED") beepPattern(3, 250, 150);
-    else if (step == "WAITING_FINGER") beep(60);
+    bool stepPassed = (prev == "IDLE" || prev == "GRANTED" || prev == "DENIED" || prev == "BOOT")
+                        ? step == "WAITING_FINGER"                     // UID accepted
+                        : (prev.startsWith("WAITING_") && step.startsWith("WAITING_")) || step == "GRANTED";
+    if (stepPassed) {                   // yellow flash + beep for every passed step
+      digitalWrite(LED_YELLOW, HIGH); beep(250); delay(250); digitalWrite(LED_YELLOW, LOW);
+    }
+    if (step == "GRANTED") { openGate(); delay(150); beepPattern(2, 500, 200); }   // 2 long beeps
+    else if (step == "DENIED") beepPattern(3, 500, 200);                          // 3 long beeps
   }
 }
 
@@ -359,7 +361,7 @@ bool waitFingerPlaced(uint32_t timeoutMs) {
   uint32_t t = millis();
   while (millis() - t < timeoutMs) {
     if (finger.getImage() == FINGERPRINT_OK) return true;
-    digitalWrite(LED_FINGER, (millis() / 250) % 2);   // blink while waiting
+    digitalWrite(LED_YELLOW, (millis() / 250) % 2);   // yellow blinks: place finger
     delay(60);
   }
   return false;
@@ -389,7 +391,7 @@ void checkFinger() {           // verification, called while step == WAITING_FIN
   if (postJson("/api/device/finger", req, resp)) {
     bool ok = resp["ok"] | false;
     showTemp(ok ? "Finger matched" : "Not matched", resp["msg"] | "", 1500);
-    if (!ok) beepPattern(2, 80, 80);
+    if (!ok) { digitalWrite(LED_DENIED, HIGH); beepPattern(2, 200, 120); digitalWrite(LED_DENIED, LOW); }   // red flash: try again
   }
   waitFingerRemoved(3000);
   lastPoll = 0;   // poll immediately
@@ -503,7 +505,7 @@ void handleKey(char k) {
     return;
   }
   Serial.printf("[KEY] %c\n", k);
-  beep(25);
+  beep(50);
   if (k == 'D') {                                  // cancel
     if (step.startsWith("WAITING_")) {
       JsonDocument req, resp;
@@ -515,9 +517,9 @@ void handleKey(char k) {
     return;
   }
   if (!canType()) return;                          // a check is running: only D works
-  if (k >= '0' && k <= '9') { if (typed.length() < UID_LENGTH) typed += k; }
+  if (k >= '0' && k <= '6') { if (typed.length() < UID_LENGTH) typed += k; }   // UIDs use only 0-6
   else if (k == '*') { if (typed.length()) typed.remove(typed.length() - 1); }
-  else if (k == 'C') { typed = ""; }
+  else if (k == 'A' || k == 'C') { typed = ""; }
   else if (k == '#') {
     if (typed.length() == UID_LENGTH) submitUid();
     else if (typed.length()) showTemp("UID needs " + String(UID_LENGTH), "digits", 1500);
@@ -527,9 +529,9 @@ void handleKey(char k) {
 // ===================== 11. SERIAL DEBUG COMMANDS =====================
 void selfTest() {
   Serial.println("[TEST] LEDs, buzzer, servo");
-  const int leds[] = {LED_UID, LED_FINGER, LED_FACE, LED_QR, LED_GRANTED, LED_DENIED};
-  for (int pin : leds) { digitalWrite(pin, HIGH); delay(250); digitalWrite(pin, LOW); }
-  beep(150);
+  const int leds[] = {LED_YELLOW, LED_GRANTED, LED_DENIED};
+  for (int pin : leds) { digitalWrite(pin, HIGH); delay(400); digitalWrite(pin, LOW); }
+  beep(300);
   gateServo.write(SERVO_OPEN); delay(800); gateServo.write(SERVO_CLOSED);
   setStageLeds(step);
 }
@@ -539,7 +541,7 @@ void handleSerial() {
   String cmd = Serial.readStringUntil('\n');
   cmd.trim(); cmd.toLowerCase();
   if (cmd == "help") {
-    Serial.println("Commands: status | test | i2c | fp | fpclear | key | keyraw | pin 25");
+    Serial.println("Commands: status | test | leds | i2c | fp | fpclear | key | keyraw | pin 4");
   } else if (cmd == "status") {
     Serial.printf("WiFi %s  IP %s  RSSI %d  server %s  step %s  fp %s\n",
                   WiFi.status() == WL_CONNECTED ? "OK" : "DOWN", WiFi.localIP().toString().c_str(),
@@ -547,6 +549,19 @@ void handleSerial() {
     Serial.println("Laptop: " + (serverBase.length() ? serverBase : String("not found yet")));
   } else if (cmd == "test") {
     selfTest();
+  } else if (cmd == "leds") {                  // all LEDs ON 10 s, then each one alone 3 s
+    const int pins[] = {LED_YELLOW, LED_GRANTED, LED_DENIED};
+    const char* names[] = {"YELLOW", "GREEN", "RED"};
+    Serial.println("[LEDS] ALL ON for 10 s - look which one is dark");
+    for (int pin : pins) digitalWrite(pin, HIGH);
+    delay(10000);
+    for (int pin : pins) digitalWrite(pin, LOW);
+    for (int i = 0; i < 3; i++) {
+      Serial.printf("[LEDS] only %s (GPIO%d) ON\n", names[i], pins[i]);
+      digitalWrite(pins[i], HIGH); delay(3000); digitalWrite(pins[i], LOW); delay(400);
+    }
+    Serial.println("[LEDS] done");
+    setStageLeds(step);
   } else if (cmd == "i2c") {
     for (uint8_t a = 1; a < 127; a++) {
       Wire.beginTransmission(a);
@@ -558,9 +573,9 @@ void handleSerial() {
     Serial.printf("Sensor OK, %d templates stored\n", finger.templateCount);
   } else if (cmd == "fpclear") {
     Serial.println(finger.emptyDatabase() == FINGERPRINT_OK ? "All templates deleted" : "Failed");
-  } else if (cmd.startsWith("pin ")) {           // read one FREE pin alone: pin 25 / 34 / 36 / 39
+  } else if (cmd.startsWith("pin ")) {           // read one pin alone (wire unplugged): pin 4 / 34 / 36 / 39
     int n = cmd.substring(4).toInt();
-    if (n != 25 && n != 34 && n != 36 && n != 39) { Serial.println("Only free pins: 25, 34, 36, 39"); return; }
+    if (n != 4 && n != 34 && n != 36 && n != 39) { Serial.println("Only pins: 4 (keypad R3, unplug it first), 34, 36, 39"); return; }
     pinMode(n, n >= 34 ? INPUT : INPUT_PULLUP);
     delay(5);
     int lows = 0;
@@ -625,7 +640,7 @@ void setup() {
   delay(200);
   Serial.println("\n=== Border Security - ESP32 Main Controller ===");
 
-  const int outs[] = {LED_UID, LED_FINGER, LED_FACE, LED_QR, LED_GRANTED, LED_DENIED, PIN_BUZZER};
+  const int outs[] = {LED_YELLOW, LED_GRANTED, LED_DENIED, PIN_BUZZER};
   for (int pin : outs) { pinMode(pin, OUTPUT); digitalWrite(pin, LOW); }
 #if USE_KEYPAD
   keypadPinsInit();
@@ -688,7 +703,7 @@ void loop() {
   // Slow red blink when the server cannot be reached
   if (!serverOk) digitalWrite(LED_DENIED, (millis() / 700) % 2);
   else if (step != "DENIED") digitalWrite(LED_DENIED, LOW);
-  if (step == "ENROLL") digitalWrite(LED_FINGER, (millis() / 300) % 2);
+  if (step == "ENROLL") digitalWrite(LED_YELLOW, (millis() / 300) % 2);
 
   render();
   handleSerial();
